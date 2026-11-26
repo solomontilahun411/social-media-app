@@ -1,0 +1,161 @@
+﻿"use client";
+
+import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Home,
+  Compass,
+  PlaySquare,
+  MessageSquare,
+  Users,
+  Bell,
+  Sparkles,
+  User,
+  Settings,
+  ShieldAlert,
+  PlusCircle,
+  Sun,
+  Moon,
+  LogOut
+} from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+
+interface SidebarProps {
+  onOpenCreatePost?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ onOpenCreatePost }) => {
+  const pathname = usePathname();
+  const { currentUser, isDarkMode, toggleTheme } = useAuth();
+
+  const navItems = [
+    { label: "Home Feed", href: "/feed", icon: Home },
+    { label: "Explore & Trending", href: "/explore", icon: Compass },
+    { label: "Reels & Shorts", href: "/reels", icon: PlaySquare, badge: "New" },
+    { label: "Messages", href: "/messages", icon: MessageSquare, badge: "2" },
+    { label: "Communities", href: "/communities", icon: Users },
+    { label: "Notifications", href: "/notifications", icon: Bell, badge: "3" },
+    { label: "AI Copilot", href: "/ai-assistant", icon: Sparkles, highlight: true },
+    { label: "My Profile", href: `/profile/${currentUser.username}`, icon: User },
+    { label: "Settings", href: "/settings", icon: Settings },
+    { label: "Admin Console", href: "/admin", icon: ShieldAlert },
+  ];
+
+  return (
+    <aside className="w-64 h-screen sticky top-0 flex flex-col justify-between p-4 border-r border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-950/80 backdrop-blur-xl">
+      <div>
+        {/* Brand Logo */}
+        <Link href="/" className="flex items-center gap-3 px-3 py-4 mb-4">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sphere-600 via-indigo-500 to-emerald-400 flex items-center justify-center text-white font-extrabold shadow-lg shadow-sphere-500/25">
+            <Sparkles className="w-5 h-5 animate-pulse" />
+          </div>
+          <div>
+            <h1 className="text-lg font-black tracking-tight bg-gradient-to-r from-sphere-600 via-purple-500 to-emerald-400 bg-clip-text text-transparent">
+              SocialSphere
+            </h1>
+            <p className="text-[10px] font-bold text-emerald-400 tracking-widest uppercase">
+              AI Powered
+            </p>
+          </div>
+        </Link>
+
+        {/* Navigation Links */}
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname === item.href;
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                  isActive
+                    ? "bg-sphere-600 text-white shadow-lg shadow-sphere-600/30"
+                    : item.highlight
+                    ? "text-sphere-400 hover:bg-sphere-500/10 dark:hover:bg-sphere-500/15"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Icon className={`w-4 h-4 ${isActive ? "text-white" : ""}`} />
+                  <span>{item.label}</span>
+                </div>
+                {item.badge && (
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                      isActive
+                        ? "bg-white text-sphere-700"
+                        : "bg-sphere-500/20 text-sphere-400"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Quick Post Button */}
+        <div className="mt-5 px-1">
+          {onOpenCreatePost ? (
+            <button
+              onClick={onOpenCreatePost}
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-sphere-600 via-indigo-600 to-emerald-500 text-white font-bold text-sm shadow-xl shadow-sphere-600/25 hover:brightness-110 active:scale-95 transition-all"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>Create Post</span>
+            </button>
+          ) : (
+            <Link
+              href="/post/create"
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-sphere-600 via-indigo-600 to-emerald-500 text-white font-bold text-sm shadow-xl shadow-sphere-600/25 hover:brightness-110 active:scale-95 transition-all"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>Create Post</span>
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* Footer / Profile Switcher / Theme Toggle */}
+      <div className="pt-4 border-t border-slate-200 dark:border-white/5 space-y-3">
+        <div className="flex items-center justify-between px-2">
+          <button
+            onClick={toggleTheme}
+            className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors"
+          >
+            {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+            <span>{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
+          </button>
+          <Link href="/auth/login" className="text-xs text-rose-400 hover:underline flex items-center gap-1">
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Logout</span>
+          </Link>
+        </div>
+
+        {/* Current User Card */}
+        <Link
+          href={`/profile/${currentUser.username}`}
+          className="flex items-center gap-3 p-2 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors"
+        >
+          <img
+            src={currentUser.profile_picture}
+            alt={currentUser.username}
+            className="w-9 h-9 rounded-full object-cover ring-2 ring-sphere-500/50"
+          />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-bold truncate text-slate-900 dark:text-white">
+              {currentUser.first_name} {currentUser.last_name}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              @{currentUser.username}
+            </p>
+          </div>
+        </Link>
+      </div>
+    </aside>
+  );
+};
