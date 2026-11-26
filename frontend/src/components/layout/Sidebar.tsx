@@ -17,7 +17,9 @@ import {
   PlusCircle,
   Sun,
   Moon,
-  LogOut
+  LogOut,
+  ExternalLink,
+  Github
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
@@ -121,14 +123,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenCreatePost }) => {
       </div>
 
       {/* Footer / Profile Switcher / Theme Toggle */}
-      <div className="pt-4 border-t border-slate-200 dark:border-white/5 space-y-3">
+      <div className="pt-3 border-t border-slate-200 dark:border-white/5 space-y-2.5">
         <div className="flex items-center justify-between px-2">
           <button
             onClick={toggleTheme}
             className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors"
           >
             {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-            <span>{isDarkMode ? "Light Mode" : "Dark Mode"}</span>
+            <span>{isDarkMode ? "Light" : "Dark"}</span>
           </button>
           <Link href="/auth/login" className="text-xs text-rose-400 hover:underline flex items-center gap-1">
             <LogOut className="w-3.5 h-3.5" />
@@ -144,17 +146,37 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenCreatePost }) => {
           <img
             src={currentUser.profile_picture}
             alt={currentUser.username}
-            className="w-9 h-9 rounded-full object-cover ring-2 ring-sphere-500/50"
+            className="w-8 h-8 rounded-full object-cover ring-2 ring-sphere-500/50"
           />
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold truncate text-slate-900 dark:text-white">
               {currentUser.first_name} {currentUser.last_name}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
               @{currentUser.username}
             </p>
           </div>
         </Link>
+
+        {/* Developer Attribution Credit Badge */}
+        <div className="px-2 pt-1 text-[10px] text-slate-500 dark:text-slate-400 space-y-1">
+          <p className="font-semibold text-slate-700 dark:text-slate-300">
+            Developed by{" "}
+            <a
+              href="https://solomon-portifolio.vercel.app"
+              target="_blank"
+              rel="noreferrer"
+              className="text-emerald-400 font-bold hover:underline"
+            >
+              Solomon Tilahun
+            </a>
+          </p>
+          <div className="flex items-center gap-2 text-[9px] text-slate-400">
+            <a href="https://github.com/solomontilahun411" target="_blank" rel="noreferrer" className="hover:text-white">GitHub</a>
+            <span>&bull;</span>
+            <a href="https://solomon-portifolio.vercel.app" target="_blank" rel="noreferrer" className="hover:text-white">Portfolio</a>
+          </div>
+        </div>
       </div>
     </aside>
   );

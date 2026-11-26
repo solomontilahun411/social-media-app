@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Sparkles, TrendingUp, Users, CheckCircle2, ArrowRight } from "lucide-react";
+import { Sparkles, TrendingUp, Users, CheckCircle2, ArrowRight, Github, ExternalLink } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { mockStories } from "@/lib/mockData";
 
@@ -18,7 +18,7 @@ export const RightSidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="w-80 h-screen sticky top-0 hidden lg:flex flex-col gap-5 p-4 border-l border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-950/80 backdrop-blur-xl overflow-y-auto">
+    <aside className="w-80 h-screen sticky top-0 hidden lg:flex flex-col gap-4 p-4 border-l border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-950/80 backdrop-blur-xl overflow-y-auto">
       {/* AI Assistant Spotlight Widget */}
       <div className="p-4 rounded-2xl bg-gradient-to-br from-sphere-950/90 to-dark-900 border border-sphere-500/30 text-white relative overflow-hidden shadow-xl">
         <div className="absolute top-0 right-0 w-28 h-28 bg-emerald-500/10 rounded-full blur-2xl -z-10" />
@@ -100,6 +100,42 @@ export const RightSidebar: React.FC = () => {
               <p className="text-[11px] text-slate-500 mt-0.5">{topic.count}</p>
             </Link>
           ))}
+        </div>
+      </div>
+
+      {/* Footer Attribution Card */}
+      <div className="p-3 text-[11px] text-slate-500 dark:text-slate-400 space-y-1 border-t border-slate-200 dark:border-white/5">
+        <p className="font-semibold text-slate-700 dark:text-slate-300">
+          SocialSphere AI © 2026 &bull; Developed by{" "}
+          <a
+            href="https://solomon-portifolio.vercel.app"
+            target="_blank"
+            rel="noreferrer"
+            className="text-emerald-400 font-bold hover:underline"
+          >
+            Solomon Tilahun
+          </a>
+        </p>
+        <div className="flex items-center gap-3 pt-1 text-[10px]">
+          <a
+            href="https://github.com/solomontilahun411"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-sphere-400 flex items-center gap-1"
+          >
+            <Github className="w-3 h-3" />
+            <span>GitHub</span>
+          </a>
+          <span>&bull;</span>
+          <a
+            href="https://solomon-portifolio.vercel.app"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-emerald-400 flex items-center gap-1"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>Portfolio</span>
+          </a>
         </div>
       </div>
     </aside>
