@@ -1,22 +1,57 @@
-"""
-URL configuration for config project.
+﻿from django.contrib import admin
+from django.urls import path, include
+from django.conf import settings
+from django.conf.urls.static import static
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/5.2/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
-from django.contrib import admin
-from django.urls import path
+from accounts.views import (
+    RegisterView, CurrentUserView, UserProfileView,
+    FollowToggleView, SearchUsersView
+)
+from posts.views import PostViewSet, HashtagViewSet
+from stories.views import StoryViewSet, ReelViewSet
+from chat.views import ConversationViewSet
+from communities.views import CommunityViewSet
+from notifications.views import NotificationViewSet
+from ai_services.views import (
+    AICaptionGenerateView, AISummarizeView, AIModerateContentView
+)
+
+router = DefaultRouter()
+router.register(r'posts', PostViewSet, basename='post')
+router.register(r'hashtags', HashtagViewSet, basename='hashtag')
+router.register(r'stories', StoryViewSet, basename='story')
+router.register(r'reels', ReelViewSet, basename='reel')
+router.register(r'conversations', ConversationViewSet, basename='conversation')
+router.register(r'communities', CommunityViewSet, basename='community')
+router.register(r'notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+
+    # Authentication
+    path('api/auth/register/', RegisterView.as_view(), name='register'),
+    path('api/auth/login/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/auth/me/', CurrentUserView.as_view(), name='current_user'),
+
+    # Users & Profiles
+    path('api/users/profile/<str:username>/', UserProfileView.as_view(), name='user_profile'),
+    path('api/users/follow/<str:username>/', FollowToggleView.as_view(), name='follow_toggle'),
+    path('api/users/search/', SearchUsersView.as_view(), name='search_users'),
+
+    # AI Endpoints
+    path('api/ai/generate-caption/', AICaptionGenerateView.as_view(), name='ai_caption'),
+    path('api/ai/summarize/', AISummarizeView.as_view(), name='ai_summarize'),
+    path('api/ai/moderate/', AIModerateContentView.as_view(), name='ai_moderate'),
+
+    # Router endpoints
+    path('api/', include(router.urls)),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
