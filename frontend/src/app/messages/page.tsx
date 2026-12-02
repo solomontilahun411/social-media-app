@@ -1,15 +1,27 @@
 ﻿"use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { Send, Phone, Video, MoreVertical, Search, Paperclip, Mic, CheckCheck } from "lucide-react";
 import { mockConversations, mockCurrentUser } from "@/lib/mockData";
 import { Conversation, Message } from "@/types";
 
+function getWsBaseUrl(): string {
+  const wsEnv = process.env.NEXT_PUBLIC_WS_URL;
+  if (wsEnv) return wsEnv.replace(/\/+$/, "");
+  const apiEnv = process.env.NEXT_PUBLIC_API_URL;
+  if (apiEnv) {
+    return apiEnv.replace(/^http/, "ws").replace(/\/+$/, "");
+  }
+  return "";
+}
+
 export default function MessagesPage() {
-  const [conversations, setConversations] = useState<Conversation[]>(mockConversations);
+  const [conversations] = useState<Conversation[]>(mockConversations);
   const [activeConv, setActiveConv] = useState<Conversation>(mockConversations[0]);
   const [inputText, setInputText] = useState("");
+  const [wsConnected, setWsConnected] = useState(false);
+  const wsRef = useRef<WebSocket | null>(null);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 1,
@@ -40,20 +52,66 @@ export default function MessagesPage() {
     },
   ]);
 
+  useEffect(() => {
+    const wsBase = getWsBaseUrl();
+    if (!wsBase) return;
+
+    const socket = new WebSocket(`${wsBase}/ws/chat/${activeConv.id}/`);
+    wsRef.current = socket;
+
+    socket.onopen = () => setWsConnected(true);
+    socket.onclose = () => setWsConnected(false);
+    socket.onerror = () => setWsConnected(false);
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (!data.message || data.sender === mockCurrentUser.username) return;
+        const incoming: Message = {
+          id: Date.now(),
+          conversation: activeConv.id,
+          sender: activeConv.members_list[1] || mockCurrentUser,
+          content: data.message,
+          message_type: "text",
+          is_read: true,
+          created_at: "Just now",
+        };
+        setMessages((prev) => [...prev, incoming]);
+      } catch {
+        // Ignore malformed WebSocket payloads
+      }
+    };
+
+    return () => {
+      socket.close();
+      wsRef.current = null;
+      setWsConnected(false);
+    };
+  }, [activeConv]);
+
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim()) return;
+    const content = inputText.trim();
+
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && wsConnected) {
+      wsRef.current.send(
+        JSON.stringify({
+          message: content,
+          sender: mockCurrentUser.username,
+        })
+      );
+    }
 
     const newMsg: Message = {
       id: Date.now(),
       conversation: activeConv.id,
       sender: mockCurrentUser,
-      content: inputText.trim(),
+      content,
       message_type: "text",
       is_read: true,
       created_at: "Just now",
     };
-    setMessages([...messages, newMsg]);
+    setMessages((prev) => [...prev, newMsg]);
     setInputText("");
   };
 
