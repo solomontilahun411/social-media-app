@@ -2,26 +2,29 @@
 
 import React, { useState } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { Sparkles, Send, Bot, ShieldCheck, Zap, RefreshCw, Copy, Check } from "lucide-react";
+import { Sparkles, Copy, Check } from "lucide-react";
+import { generateAICaption } from "@/lib/api";
 
 export default function AIAssistantPage() {
   const [topic, setTopic] = useState("");
   const [tone, setTone] = useState("technical");
   const [result, setResult] = useState<string | null>(null);
   const [hashtags, setHashtags] = useState<string[]>([]);
+  const [provider, setProvider] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!topic.trim()) return;
     setIsGenerating(true);
-    setTimeout(() => {
-      setResult(
-        `🚀 Breakthroughs in ${topic} demand architecture that scales horizontally without sacrificing developer velocity. Modular components, strict type invariants, and automated verification turn ambitious prototypes into rock-solid production systems.`
-      );
-      setHashtags(["#SoftwareArchitecture", "#AI", "#FullStack", "#BuildInPublic", "#CleanCode"]);
+    try {
+      const data = await generateAICaption(topic.trim(), tone);
+      setResult(data.caption);
+      setHashtags(data.suggested_hashtags || []);
+      setProvider(data.provider || null);
+    } finally {
       setIsGenerating(false);
-    }, 700);
+    }
   };
 
   const copyToClipboard = () => {
@@ -92,7 +95,7 @@ export default function AIAssistantPage() {
           <div className="p-5 rounded-3xl bg-slate-100 dark:bg-dark-900 border border-sphere-500/30 space-y-3 animate-in fade-in">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
-                Generated Draft
+                Generated Draft {provider ? `(${provider})` : ""}
               </span>
               <button
                 onClick={copyToClipboard}

@@ -1,11 +1,12 @@
 ﻿"use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { StoriesBar } from "@/components/feed/StoriesBar";
 import { PostCard } from "@/components/feed/PostCard";
 import { CreatePostModal } from "@/components/feed/CreatePostModal";
 import { mockPosts } from "@/lib/mockData";
+import { fetchFeedPosts } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { Sparkles, Image, Video, Hash } from "lucide-react";
 import { Post } from "@/types";
@@ -15,6 +16,18 @@ export default function FeedPage() {
   const [activeTab, setActiveTab] = useState<"forYou" | "following" | "trending">("forYou");
   const [posts, setPosts] = useState<Post[]>(mockPosts);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchFeedPosts().then(({ posts: loaded }) => {
+      if (active && loaded.length > 0) {
+        setPosts(loaded);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleNewPost = (content: string, mediaUrl?: string) => {
     const newPostObj: Post = {
