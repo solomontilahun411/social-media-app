@@ -2,6 +2,7 @@
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.http import JsonResponse
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
@@ -30,8 +31,13 @@ router.register(r'conversations', ConversationViewSet, basename='conversation')
 router.register(r'communities', CommunityViewSet, basename='community')
 router.register(r'notifications', NotificationViewSet, basename='notification')
 
+def health_check(request):
+    return JsonResponse({'status': 'ok', 'service': 'SocialSphere AI API'})
+
+
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/health/', health_check, name='health_check'),
 
     # Authentication
     path('api/auth/register/', RegisterView.as_view(), name='register'),
