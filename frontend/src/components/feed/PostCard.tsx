@@ -108,19 +108,21 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
       </div>
 
       {/* Post Text Content */}
-      <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-wrap">
-        {post.content}
-      </p>
+      <Link href={`/post/${post.id}`} className="block group">
+        <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-wrap group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+          {post.content}
+        </p>
+      </Link>
 
       {/* Post Media (Image) */}
       {post.media_url && (
-        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 mb-3 bg-dark-950">
+        <Link href={`/post/${post.id}`} className="block rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 mb-3 bg-dark-950">
           <img
             src={post.media_url}
             alt="Post media"
             className="w-full max-h-[480px] object-cover hover:scale-[1.01] transition-transform duration-300"
           />
-        </div>
+        </Link>
       )}
 
       {/* Action Bar */}

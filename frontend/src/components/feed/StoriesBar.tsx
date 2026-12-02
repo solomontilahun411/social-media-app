@@ -1,14 +1,52 @@
 ﻿"use client";
 
-import React, { useState } from "react";
-import { Plus, X } from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
+import { Plus, X, ChevronLeft, ChevronRight, Heart, Send } from "lucide-react";
 import { Story } from "@/types";
 import { mockStories } from "@/lib/mockData";
 import { useAuth } from "@/context/AuthContext";
 
 export const StoriesBar: React.FC = () => {
   const { currentUser } = useAuth();
-  const [activeStory, setActiveStory] = useState<Story | null>(null);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [likedStories, setLikedStories] = useState<Record<number, boolean>>({});
+  const [replyText, setReplyText] = useState("");
+  const [replySent, setReplySent] = useState(false);
+
+  const activeStory: Story | null = activeIndex !== null ? mockStories[activeIndex] : null;
+
+  const goNext = useCallback(() => {
+    setActiveIndex((prev) => {
+      if (prev === null) return null;
+      return prev + 1 < mockStories.length ? prev + 1 : null;
+    });
+  }, []);
+
+  const goPrev = useCallback(() => {
+    setActiveIndex((prev) => {
+      if (prev === null) return null;
+      return prev > 0 ? prev - 1 : 0;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveIndex(null);
+      if (e.key === "ArrowRight") goNext();
+      if (e.key === "ArrowLeft") goPrev();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeIndex, goNext, goPrev]);
+
+  const handleReply = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyText.trim()) return;
+    setReplyText("");
+    setReplySent(true);
+    setTimeout(() => setReplySent(false), 2000);
+  };
 
   return (
     <div className="py-4 px-4 border-b border-slate-200 dark:border-white/5 bg-white/50 dark:bg-dark-900/40 backdrop-blur-md overflow-x-auto no-scrollbar">
@@ -29,10 +67,10 @@ export const StoriesBar: React.FC = () => {
         </div>
 
         {/* Stories list */}
-        {mockStories.map((story) => (
+        {mockStories.map((story, idx) => (
           <div
             key={story.id}
-            onClick={() => setActiveStory(story)}
+            onClick={() => setActiveIndex(idx)}
             className="flex flex-col items-center gap-1.5 flex-shrink-0 cursor-pointer group"
           >
             <div className="w-16 h-16 rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-rose-500 to-sphere-600 group-hover:scale-105 transition-transform">
@@ -52,36 +90,108 @@ export const StoriesBar: React.FC = () => {
       </div>
 
       {/* Story View Modal */}
-      {activeStory && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+      {activeStory && activeIndex !== null && (
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4">
           <button
-            onClick={() => setActiveStory(null)}
-            className="absolute top-6 right-6 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+            onClick={() => setActiveIndex(null)}
+            className="absolute top-6 right-6 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-20"
           >
             <X className="w-6 h-6" />
           </button>
+
+          {/* Prev Button */}
+          {activeIndex > 0 && (
+            <button
+              onClick={goPrev}
+              className="hidden sm:flex absolute left-6 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-20"
+            >
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+          )}
+
+          {/* Next Button */}
+          {activeIndex < mockStories.length - 1 && (
+            <button
+              onClick={goNext}
+              className="hidden sm:flex absolute right-6 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors z-20"
+            >
+              <ChevronRight className="w-6 h-6" />
+            </button>
+          )}
+
           <div className="max-w-sm w-full bg-dark-900 rounded-3xl overflow-hidden border border-white/10 shadow-2xl relative">
-            <div className="absolute top-4 left-4 right-4 flex items-center gap-3 z-10 bg-black/40 p-2 rounded-xl backdrop-blur-sm">
-              <img
-                src={activeStory.author.profile_picture}
-                alt={activeStory.author.username}
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-sphere-500"
-              />
-              <div>
-                <p className="text-xs font-bold text-white">{activeStory.author.first_name} {activeStory.author.last_name}</p>
-                <p className="text-[10px] text-slate-300">{activeStory.expires_at}</p>
-              </div>
+            {/* Progress Bars */}
+            <div className="absolute top-2.5 left-3 right-3 flex gap-1.5 z-20">
+              {mockStories.map((s, i) => (
+                <div key={s.id} className="h-1 flex-1 rounded-full bg-white/25 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      i <= activeIndex ? "bg-white w-full" : "w-0"
+                    }`}
+                  />
+                </div>
+              ))}
             </div>
+
+            <div className="absolute top-6 left-4 right-4 flex items-center justify-between gap-3 z-10 bg-black/40 p-2 rounded-xl backdrop-blur-sm">
+              <div className="flex items-center gap-3">
+                <img
+                  src={activeStory.author.profile_picture}
+                  alt={activeStory.author.username}
+                  className="w-8 h-8 rounded-full object-cover ring-2 ring-sphere-500"
+                />
+                <div>
+                  <p className="text-xs font-bold text-white">{activeStory.author.first_name} {activeStory.author.last_name}</p>
+                  <p className="text-[10px] text-slate-300">{activeStory.expires_at}</p>
+                </div>
+              </div>
+              <span className="text-[10px] font-semibold text-white/70 px-2">
+                {activeIndex + 1} / {mockStories.length}
+              </span>
+            </div>
+
             <img
               src={activeStory.media_url}
               alt="Story"
               className="w-full h-[520px] object-cover"
             />
-            {activeStory.caption && (
-              <div className="p-4 bg-gradient-to-t from-dark-950 to-transparent absolute bottom-0 left-0 right-0">
+
+            <div className="p-4 bg-gradient-to-t from-dark-950 via-dark-950/80 to-transparent absolute bottom-0 left-0 right-0 space-y-3">
+              {activeStory.caption && (
                 <p className="text-sm font-medium text-white">{activeStory.caption}</p>
-              </div>
-            )}
+              )}
+              <form onSubmit={handleReply} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder={replySent ? "Reply sent!" : `Reply to ${activeStory.author.first_name}...`}
+                  className="flex-1 bg-white/10 border border-white/20 rounded-full px-3.5 py-2 text-xs text-white placeholder-white/60 outline-none focus:border-sphere-400"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLikedStories((prev) => ({
+                      ...prev,
+                      [activeStory.id]: !prev[activeStory.id],
+                    }))
+                  }
+                  className="p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+                >
+                  <Heart
+                    className={`w-4 h-4 ${
+                      likedStories[activeStory.id] ? "fill-rose-500 text-rose-500" : "text-white"
+                    }`}
+                  />
+                </button>
+                <button
+                  type="submit"
+                  className="p-2 rounded-full bg-sphere-600 hover:bg-sphere-500 text-white transition-colors"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}

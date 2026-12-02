@@ -18,14 +18,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex justify-center bg-slate-50 dark:bg-dark-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex justify-center bg-transparent text-slate-900 dark:text-slate-100">
       {/* Left Sidebar (Desktop) */}
       <div className="hidden md:block">
         <Sidebar onOpenCreatePost={() => setIsCreateOpen(true)} />
       </div>
 
       {/* Main Content Feed Area */}
-      <main className="flex-1 max-w-2xl min-h-screen border-r border-slate-200 dark:border-white/5 pb-20 md:pb-8">
+      <main className="flex-1 max-w-2xl min-h-screen border-r border-slate-200 dark:border-white/5 pb-20 md:pb-8 bg-white/40 dark:bg-dark-950/40 backdrop-blur-md">
         {children}
       </main>
 

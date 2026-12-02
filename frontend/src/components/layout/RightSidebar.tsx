@@ -93,7 +93,7 @@ export const RightSidebar: React.FC = () => {
           {trendingTopics.map((topic, i) => (
             <Link
               key={i}
-              href={`/explore?q=${encodeURIComponent(topic.tag)}`}
+              href={`/hashtag/${topic.tag.replace("#", "")}`}
               className="block p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
             >
               <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{topic.tag}</p>
