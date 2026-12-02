@@ -37,6 +37,26 @@ INSTALLED_APPS = [
     'ai_services',
 ]
 
+try:
+    import channels  # noqa: F401
+    INSTALLED_APPS.insert(0, 'channels')
+except ImportError:
+    pass
+
+try:
+    import daphne  # noqa: F401
+    INSTALLED_APPS.insert(0, 'daphne')
+except ImportError:
+    pass
+
+ASGI_APPLICATION = 'config.asgi.application'
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+    }
+}
+
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
