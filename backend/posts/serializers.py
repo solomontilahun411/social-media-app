@@ -1,11 +1,13 @@
 ﻿from rest_framework import serializers
-from .models import Post, Comment, PostLike, Bookmark, Hashtag
 from accounts.serializers import UserPublicSerializer
+from .models import Post, Comment, PostLike, Bookmark, Hashtag
+
 
 class HashtagSerializer(serializers.ModelSerializer):
     class Meta:
         model = Hashtag
         fields = ['id', 'tag', 'posts_count', 'is_trending']
+
 
 class CommentSerializer(serializers.ModelSerializer):
     author = UserPublicSerializer(read_only=True)
@@ -14,9 +16,11 @@ class CommentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Comment
         fields = ['id', 'post', 'author', 'parent', 'content', 'created_at', 'replies_count']
+        read_only_fields = ['id', 'post', 'author', 'created_at']
 
     def get_replies_count(self, obj):
         return obj.replies.count()
+
 
 class PostSerializer(serializers.ModelSerializer):
     author = UserPublicSerializer(read_only=True)
@@ -32,8 +36,9 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'author', 'content', 'media_type', 'media_url',
             'hashtags', 'location', 'is_ai_generated', 'views_count',
             'likes_count', 'comments_count', 'has_liked', 'has_bookmarked',
-            'created_at', 'updated_at'
+            'created_at', 'updated_at',
         ]
+        read_only_fields = ['id', 'author', 'views_count', 'created_at', 'updated_at']
 
     def get_has_liked(self, obj):
         request = self.context.get('request')

@@ -4,11 +4,12 @@ import React from "react";
 import Link from "next/link";
 import { Sparkles, TrendingUp, Users, CheckCircle2, ArrowRight, Github, ExternalLink } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { mockStories } from "@/lib/mockData";
+import { useToast } from "@/context/ToastContext";
 
 export const RightSidebar: React.FC = () => {
-  const { allUsers, currentUser } = useAuth();
-  const suggestions = allUsers.filter((u) => u.id !== currentUser.id).slice(0, 3);
+  const { allUsers, currentUser, toggleFollow } = useAuth();
+  const { showToast } = useToast();
+  const suggestions = allUsers.filter((u) => u.username !== currentUser.username).slice(0, 3);
 
   const trendingTopics = [
     { tag: "#ArtificialIntelligence", count: "142.5K posts" },
@@ -16,6 +17,14 @@ export const RightSidebar: React.FC = () => {
     { tag: "#DjangoREST", count: "45.1K posts" },
     { tag: "#BuildInPublic", count: "38.6K posts" },
   ];
+
+  const handleFollowClick = async (username: string) => {
+    const nowFollowing = await toggleFollow(username);
+    showToast(
+      nowFollowing ? `Following @${username}` : `Unfollowed @${username}`,
+      "info"
+    );
+  };
 
   return (
     <aside className="w-80 h-screen sticky top-0 hidden lg:flex flex-col gap-4 p-4 border-l border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-950/80 backdrop-blur-xl overflow-y-auto">
@@ -74,8 +83,15 @@ export const RightSidebar: React.FC = () => {
                   <p className="text-[11px] text-slate-500 truncate">@{user.username}</p>
                 </div>
               </Link>
-              <button className="text-xs font-bold px-3 py-1 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 active:scale-95 transition-all">
-                Follow
+              <button
+                onClick={() => handleFollowClick(user.username)}
+                className={`text-xs font-bold px-3 py-1 rounded-full transition-all active:scale-95 ${
+                  user.is_following
+                    ? "bg-slate-200 dark:bg-white/10 text-slate-800 dark:text-white"
+                    : "bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90"
+                }`}
+              >
+                {user.is_following ? "Following" : "Follow"}
               </button>
             </div>
           ))}

@@ -63,6 +63,7 @@ export interface Story {
   created_at: string;
   expires_at: string;
   is_active: boolean;
+  views_count?: number;
 }
 
 export interface Reel {
@@ -123,4 +124,26 @@ export interface Notification {
   target_url: string;
   is_read: boolean;
   created_at: string;
+}
+
+export interface ContentFlag {
+  id: number;
+  post: number | null;
+  post_content: string;
+  post_author: string;
+  flagged_by_ai: boolean;
+  reason: string;
+  confidence_score: number;
+  status: "pending" | "approved" | "removed";
+  created_at: string;
+}
+
+export interface AdminStats {
+  users_count: number;
+  posts_count: number;
+  stories_count: number;
+  reels_count: number;
+  communities_count: number;
+  pending_flags_count: number;
+  ai_interactions_count: number;
 }

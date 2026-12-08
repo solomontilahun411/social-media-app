@@ -1,79 +1,97 @@
 ﻿'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, MessageCircle, Share2, Bookmark, MoreHorizontal,
-  ArrowLeft, Send, Smile, ThumbsUp, Repeat2, Eye,
-  ExternalLink, Flag, Copy, Check, CheckCircle2, Sparkles
+  ArrowLeft, Send, Repeat2, Eye,
+  ExternalLink, Flag, Copy, Check, CheckCircle2, Sparkles, Loader2
 } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { mockPosts, mockUsers } from '@/lib/mockData';
-
-interface LocalComment {
-  id: number;
-  userId: number;
-  content: string;
-  timeAgo: string;
-  likes: number;
-  liked?: boolean;
-}
-
-const initialComments: LocalComment[] = [
-  { id: 1, userId: 2, content: 'This is absolutely amazing! Love the architecture and attention to detail 🔥', timeAgo: '1h ago', likes: 24 },
-  { id: 2, userId: 3, content: 'Great breakdown Solomon! Keep shipping 💯', timeAgo: '2h ago', likes: 12 },
-  { id: 3, userId: 4, content: 'The future is now 🚀 AI + modern web is changing everything', timeAgo: '3h ago', likes: 8 },
-  { id: 4, userId: 1, content: 'Thank you all! More updates coming soon.', timeAgo: '4h ago', likes: 5 },
-];
+import { useAuth } from '@/context/AuthContext';
+import { useAppData } from '@/context/AppDataContext';
+import { useToast } from '@/context/ToastContext';
+import { Comment, Post } from '@/types';
+import {
+  createPostCommentApi,
+  fetchPostById,
+  fetchPostCommentsApi,
+  summarizeTextApi,
+} from '@/lib/api';
+import { formatRelativeTime } from '@/lib/formatters';
 
 export default function PostDetailPage() {
   const params = useParams();
   const router = useRouter();
   const postId = Number(params.id);
-  const post = mockPosts.find((p) => p.id === postId) || mockPosts[0];
 
-  const [liked, setLiked] = useState(post?.has_liked || false);
-  const [bookmarked, setBookmarked] = useState(post?.has_bookmarked || false);
-  const [likeCount, setLikeCount] = useState(post?.likes_count || 0);
+  const { currentUser, isAuthenticated, toggleFollow, allUsers } = useAuth();
+  const { posts, togglePostLike, togglePostBookmark } = useAppData();
+  const { showToast } = useToast();
+
+  const contextPost = posts.find((p) => p.id === postId);
+  const [fetchedPost, setFetchedPost] = useState<Post | null>(null);
+  const post = contextPost || fetchedPost || posts[0];
+
   const [comment, setComment] = useState('');
-  const [comments, setComments] = useState<LocalComment[]>(initialComments);
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [loadingComments, setLoadingComments] = useState(true);
   const [showShare, setShowShare] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
-  const [followingAuthor, setFollowingAuthor] = useState(post?.author.is_following || false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!contextPost && postId) {
+      fetchPostById(postId).then((p) => {
+        if (active && p) setFetchedPost(p);
+      });
+    }
+    if (postId) {
+      setLoadingComments(true);
+      fetchPostCommentsApi(postId).then((list) => {
+        if (!active) return;
+        if (list) setComments(list);
+        setLoadingComments(false);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [postId, contextPost]);
 
   if (!post) return null;
 
-  const author = post.author;
+  const author = allUsers.find((u) => u.username === post.author.username) || post.author;
+  const isSelf = author.username === currentUser.username;
 
-  const handleLike = () => {
-    setLiked(!liked);
-    setLikeCount((prev) => (liked ? prev - 1 : prev + 1));
-  };
+  const handleComment = async () => {
+    const content = comment.trim();
+    if (!content) return;
+    setComment('');
 
-  const handleComment = () => {
-    if (!comment.trim()) return;
-    const newComment: LocalComment = {
+    if (isAuthenticated) {
+      const created = await createPostCommentApi(post.id, content);
+      if (created) {
+        setComments((prev) => [created, ...prev]);
+        showToast('Comment posted!', 'success');
+        return;
+      }
+    }
+
+    const newComment: Comment = {
       id: Date.now(),
-      userId: 1,
-      content: comment.trim(),
-      timeAgo: 'Just now',
-      likes: 0,
+      post: post.id,
+      author: currentUser,
+      content,
+      created_at: new Date().toISOString(),
     };
     setComments((prev) => [newComment, ...prev]);
-    setComment('');
-  };
-
-  const toggleCommentLike = (id: number) => {
-    setComments((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? { ...c, liked: !c.liked, likes: c.liked ? c.likes - 1 : c.likes + 1 }
-          : c
-      )
-    );
+    showToast('Comment added!', 'success');
   };
 
   const handleCopy = () => {
@@ -81,7 +99,19 @@ export default function PostDetailPage() {
       navigator.clipboard.writeText(window.location.href);
     }
     setCopied(true);
+    showToast('Link copied!', 'success');
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleSummarize = async () => {
+    setShowOptions(false);
+    setSummarizing(true);
+    try {
+      const res = await summarizeTextApi(post.content);
+      setAiSummary(res.summary);
+    } finally {
+      setSummarizing(false);
+    }
   };
 
   return (
@@ -128,23 +158,25 @@ export default function PostDetailPage() {
                   )}
                 </div>
                 <p className="text-xs text-slate-500">
-                  @{author.username} &bull; {post.created_at}
+                  @{author.username} &bull; {formatRelativeTime(post.created_at)}
                   {post.location && <span className="text-emerald-500"> &bull; {post.location}</span>}
                 </p>
               </div>
             </Link>
 
             <div className="flex items-center gap-2 relative">
-              <button
-                onClick={() => setFollowingAuthor(!followingAuthor)}
-                className={`text-xs font-bold px-3.5 py-1.5 rounded-full transition-all ${
-                  followingAuthor
-                    ? 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300'
-                    : 'bg-sphere-600 text-white hover:bg-sphere-500'
-                }`}
-              >
-                {followingAuthor ? 'Following' : 'Follow'}
-              </button>
+              {!isSelf && (
+                <button
+                  onClick={() => toggleFollow(author.username)}
+                  className={`text-xs font-bold px-3.5 py-1.5 rounded-full transition-all ${
+                    author.is_following
+                      ? 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300'
+                      : 'bg-sphere-600 text-white hover:bg-sphere-500'
+                  }`}
+                >
+                  {author.is_following ? 'Following' : 'Follow'}
+                </button>
+              )}
 
               <button
                 onClick={() => setShowOptions(!showOptions)}
@@ -162,6 +194,13 @@ export default function PostDetailPage() {
                     className="absolute right-0 top-10 w-44 glass-panel border border-slate-200 dark:border-white/10 rounded-xl overflow-hidden z-20 shadow-xl"
                   >
                     <button
+                      onClick={handleSummarize}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-xs text-sphere-400 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Summarize with AI
+                    </button>
+                    <button
                       onClick={() => {
                         handleCopy();
                         setShowOptions(false);
@@ -172,7 +211,10 @@ export default function PostDetailPage() {
                       Copy Link
                     </button>
                     <button
-                      onClick={() => setShowOptions(false)}
+                      onClick={() => {
+                        setShowOptions(false);
+                        showToast('Post reported for review.', 'info');
+                      }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
                     >
                       <Flag className="w-3.5 h-3.5" />
@@ -189,6 +231,18 @@ export default function PostDetailPage() {
             <p className="text-slate-800 dark:text-slate-100 text-base leading-relaxed whitespace-pre-wrap">
               {post.content}
             </p>
+            {(summarizing || aiSummary) && (
+              <div className="mt-3 p-3 rounded-xl bg-sphere-500/10 border border-sphere-500/25 text-xs">
+                <p className="font-bold text-sphere-400 mb-1 flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5" /> AI Takeaway
+                </p>
+                {summarizing ? (
+                  <p className="text-slate-400">Summarizing...</p>
+                ) : (
+                  <p className="text-slate-200">{aiSummary}</p>
+                )}
+              </div>
+            )}
             {post.hashtags && post.hashtags.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-3">
                 {post.hashtags.map((h) => (
@@ -218,9 +272,9 @@ export default function PostDetailPage() {
                 <Eye className="w-4 h-4" />
                 {post.views_count.toLocaleString()} views
               </span>
-              <span>{post.comments_count + comments.length - initialComments.length} comments</span>
+              <span>{Math.max(post.comments_count, comments.length)} comments</span>
             </div>
-            <span>{Math.floor(likeCount / 4)} shares</span>
+            <span>{Math.floor(post.likes_count / 4)} shares</span>
           </div>
 
           {/* Action Bar */}
@@ -228,23 +282,28 @@ export default function PostDetailPage() {
             <div className="flex items-center gap-1">
               <motion.button
                 whileTap={{ scale: 0.85 }}
-                onClick={handleLike}
+                onClick={() => togglePostLike(post.id)}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all ${
-                  liked ? 'bg-rose-500/15 text-rose-500 font-bold' : 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-rose-500'
+                  post.has_liked
+                    ? 'bg-rose-500/15 text-rose-500 font-bold'
+                    : 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-rose-500'
                 }`}
               >
-                <Heart className={`w-4 h-4 ${liked ? 'fill-current' : ''}`} />
-                <span className="text-xs font-medium">{likeCount}</span>
+                <Heart className={`w-4 h-4 ${post.has_liked ? 'fill-current' : ''}`} />
+                <span className="text-xs font-medium">{post.likes_count}</span>
               </motion.button>
 
               <button className="flex items-center gap-2 px-3.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-sky-500 transition-all">
                 <MessageCircle className="w-4 h-4" />
-                <span className="text-xs">{comments.length}</span>
+                <span className="text-xs">{Math.max(post.comments_count, comments.length)}</span>
               </button>
 
-              <button className="flex items-center gap-2 px-3.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-emerald-500 transition-all">
+              <button
+                onClick={() => showToast('Reposted!', 'success')}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-emerald-500 transition-all"
+              >
                 <Repeat2 className="w-4 h-4" />
-                <span className="text-xs">{Math.floor(likeCount / 6)}</span>
+                <span className="text-xs">{Math.floor(post.likes_count / 6)}</span>
               </button>
             </div>
 
@@ -282,12 +341,14 @@ export default function PostDetailPage() {
               </AnimatePresence>
 
               <button
-                onClick={() => setBookmarked(!bookmarked)}
+                onClick={() => togglePostBookmark(post.id)}
                 className={`p-2 rounded-xl transition-all ${
-                  bookmarked ? 'text-amber-500' : 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-amber-500'
+                  post.has_bookmarked
+                    ? 'text-amber-500'
+                    : 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-amber-500'
                 }`}
               >
-                <Bookmark className={`w-4 h-4 ${bookmarked ? 'fill-current' : ''}`} />
+                <Bookmark className={`w-4 h-4 ${post.has_bookmarked ? 'fill-current' : ''}`} />
               </button>
             </div>
           </div>
@@ -296,7 +357,7 @@ export default function PostDetailPage() {
           <div className="px-5 py-4 border-t border-slate-200 dark:border-white/10">
             <div className="flex items-center gap-3">
               <img
-                src={mockUsers[0].profile_picture}
+                src={currentUser.profile_picture}
                 alt="You"
                 className="w-8 h-8 rounded-full object-cover flex-shrink-0"
               />
@@ -309,9 +370,6 @@ export default function PostDetailPage() {
                   placeholder="Write a comment..."
                   className="flex-1 bg-transparent text-slate-900 dark:text-white placeholder-slate-500 text-xs outline-none"
                 />
-                <button className="text-slate-400 hover:text-sphere-500 transition-colors">
-                  <Smile className="w-4 h-4" />
-                </button>
                 <motion.button
                   whileTap={{ scale: 0.9 }}
                   onClick={handleComment}
@@ -330,61 +388,60 @@ export default function PostDetailPage() {
           <h3 className="text-slate-900 dark:text-white font-bold text-sm px-1">
             Comments ({comments.length})
           </h3>
-          <AnimatePresence>
-            {comments.map((c, i) => {
-              const cUser = mockUsers.find((u) => u.id === c.userId) || mockUsers[i % mockUsers.length];
-              return (
+          {loadingComments ? (
+            <div className="flex items-center gap-2 text-xs text-slate-500 px-1 py-3">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Loading discussion...</span>
+            </div>
+          ) : comments.length === 0 ? (
+            <p className="text-xs text-slate-500 px-1 py-2">
+              No comments yet. Be the first to share your thoughts!
+            </p>
+          ) : (
+            <AnimatePresence>
+              {comments.map((c, i) => (
                 <motion.div
                   key={c.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
-                  transition={{ delay: i * 0.04 }}
+                  transition={{ delay: i * 0.03 }}
                   className="glass-panel rounded-2xl p-4 border border-slate-200 dark:border-white/10"
                 >
                   <div className="flex items-start gap-3">
-                    <Link href={`/profile/${cUser.username}`}>
+                    <Link href={`/profile/${c.author.username}`}>
                       <img
-                        src={cUser.profile_picture}
-                        alt={cUser.username}
+                        src={c.author.profile_picture}
+                        alt={c.author.username}
                         className="w-9 h-9 rounded-full object-cover flex-shrink-0"
                       />
                     </Link>
                     <div className="flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-slate-900 dark:text-white text-xs">
-                          {cUser.first_name} {cUser.last_name}
+                          {c.author.first_name} {c.author.last_name}
                         </span>
-                        <span className="text-slate-500 text-xs">@{cUser.username}</span>
-                        <span className="text-slate-400 text-[11px] ml-auto">{c.timeAgo}</span>
+                        <span className="text-slate-500 text-xs">@{c.author.username}</span>
+                        <span className="text-slate-400 text-[11px] ml-auto">
+                          {formatRelativeTime(c.created_at)}
+                        </span>
                       </div>
                       <p className="text-slate-700 dark:text-slate-300 text-xs mt-1 leading-relaxed">
                         {c.content}
                       </p>
-                      <div className="flex items-center gap-4 mt-2">
-                        <button
-                          onClick={() => toggleCommentLike(c.id)}
-                          className={`flex items-center gap-1 text-xs transition-colors ${
-                            c.liked ? 'text-rose-500 font-semibold' : 'text-slate-500 hover:text-rose-500'
-                          }`}
-                        >
-                          <ThumbsUp className="w-3.5 h-3.5" />
-                          {c.likes}
-                        </button>
-                      </div>
                     </div>
                   </div>
                 </motion.div>
-              );
-            })}
-          </AnimatePresence>
+              ))}
+            </AnimatePresence>
+          )}
         </div>
 
         {/* Related Posts */}
         <div className="mt-6 space-y-3">
           <h3 className="text-slate-900 dark:text-white font-bold text-sm px-1">More Posts</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {mockPosts
+            {posts
               .filter((p) => p.id !== post.id)
               .slice(0, 2)
               .map((relPost) => (

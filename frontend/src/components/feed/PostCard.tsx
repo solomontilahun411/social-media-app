@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Heart,
@@ -11,61 +11,157 @@ import {
   CheckCircle2,
   Sparkles,
   Send,
-  MoreHorizontal
+  MoreHorizontal,
+  Trash2,
+  Copy,
+  Loader2,
 } from "lucide-react";
-import { Post } from "@/types";
+import { Comment, Post } from "@/types";
 import { useAuth } from "@/context/AuthContext";
+import { useAppData } from "@/context/AppDataContext";
+import { useToast } from "@/context/ToastContext";
+import {
+  createPostCommentApi,
+  fetchPostCommentsApi,
+  summarizeTextApi,
+} from "@/lib/api";
+import { formatRelativeTime } from "@/lib/formatters";
 
 interface PostCardProps {
   post: Post;
 }
 
+function renderRichContent(text: string) {
+  const parts = text.split(/(#[A-Za-z0-9_]+|@[A-Za-z0-9_]+)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("#") && part.length > 1) {
+      const tag = part.slice(1);
+      return (
+        <Link
+          key={idx}
+          href={`/hashtag/${encodeURIComponent(tag)}`}
+          onClick={(e) => e.stopPropagation()}
+          className="text-sphere-500 dark:text-sphere-400 font-semibold hover:underline"
+        >
+          {part}
+        </Link>
+      );
+    }
+    if (part.startsWith("@") && part.length > 1) {
+      const handle = part.slice(1);
+      return (
+        <Link
+          key={idx}
+          href={`/profile/${encodeURIComponent(handle)}`}
+          onClick={(e) => e.stopPropagation()}
+          className="text-emerald-500 dark:text-emerald-400 font-semibold hover:underline"
+        >
+          {part}
+        </Link>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export const PostCard: React.FC<PostCardProps> = ({ post }) => {
-  const { currentUser } = useAuth();
-  const [hasLiked, setHasLiked] = useState(post.has_liked || false);
-  const [likesCount, setLikesCount] = useState(post.likes_count);
-  const [hasBookmarked, setHasBookmarked] = useState(post.has_bookmarked || false);
+  const { currentUser, isAuthenticated } = useAuth();
+  const { togglePostLike, togglePostBookmark, deletePost } = useAppData();
+  const { showToast } = useToast();
+
   const [showComments, setShowComments] = useState(false);
   const [commentInput, setCommentInput] = useState("");
-  const [commentsList, setCommentsList] = useState([
-    {
-      id: 1,
-      author: "Dr. Elena Vance",
-      avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80",
-      content: "Insightful breakdown! The distributed architecture is rock solid.",
-      time: "25m ago",
-    },
-  ]);
+  const [commentsList, setCommentsList] = useState<Comment[]>([]);
+  const [commentsLoaded, setCommentsLoaded] = useState(false);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [extraCommentCount, setExtraCommentCount] = useState(0);
 
-  const toggleLike = () => {
-    if (hasLiked) {
-      setHasLiked(false);
-      setLikesCount((prev) => prev - 1);
-    } else {
-      setHasLiked(true);
-      setLikesCount((prev) => prev + 1);
+  const [showMenu, setShowMenu] = useState(false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [reposted, setReposted] = useState(false);
+
+  const isOwner = currentUser.username === post.author.username;
+
+  useEffect(() => {
+    if (!showComments || commentsLoaded) return;
+    let active = true;
+    setLoadingComments(true);
+    fetchPostCommentsApi(post.id).then((items) => {
+      if (!active) return;
+      if (items) {
+        setCommentsList(items);
+      }
+      setCommentsLoaded(true);
+      setLoadingComments(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [showComments, commentsLoaded, post.id]);
+
+  const handleAddComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const content = commentInput.trim();
+    if (!content) return;
+    setCommentInput("");
+
+    if (isAuthenticated) {
+      const created = await createPostCommentApi(post.id, content);
+      if (created) {
+        setCommentsList((prev) => [...prev, created]);
+        setExtraCommentCount((c) => c + 1);
+        return;
+      }
+    }
+
+    const localComment: Comment = {
+      id: Date.now(),
+      post: post.id,
+      author: currentUser,
+      content,
+      created_at: new Date().toISOString(),
+    };
+    setCommentsList((prev) => [...prev, localComment]);
+    setExtraCommentCount((c) => c + 1);
+  };
+
+  const handleSummarize = async () => {
+    setShowMenu(false);
+    setIsSummarizing(true);
+    try {
+      const res = await summarizeTextApi(post.content);
+      setAiSummary(res.summary);
+    } finally {
+      setIsSummarizing(false);
     }
   };
 
-  const handleAddComment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!commentInput.trim()) return;
-
-    setCommentsList([
-      ...commentsList,
-      {
-        id: Date.now(),
-        author: `${currentUser.first_name} ${currentUser.last_name}`,
-        avatar: currentUser.profile_picture,
-        content: commentInput.trim(),
-        time: "Just now",
-      },
-    ]);
-    setCommentInput("");
+  const handleCopyLink = () => {
+    setShowMenu(false);
+    if (typeof window !== "undefined") {
+      navigator.clipboard.writeText(`${window.location.origin}/post/${post.id}`);
+      showToast("Post link copied to clipboard!", "success");
+    }
   };
 
+  const handleDelete = async () => {
+    setShowMenu(false);
+    const ok = await deletePost(post.id);
+    if (ok) {
+      showToast("Post deleted.", "info");
+    } else {
+      showToast("Could not delete this post.", "error");
+    }
+  };
+
+  const displayedCommentCount = Math.max(
+    post.comments_count + extraCommentCount,
+    commentsList.length
+  );
+
   return (
-    <article className="border-b border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-900/30 hover:bg-slate-50/50 dark:hover:bg-dark-900/60 transition-colors p-4 md:p-5">
+    <article className="border-b border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-900/30 hover:bg-slate-50/50 dark:hover:bg-dark-900/60 transition-colors p-4 md:p-5 relative">
       {/* Author Header */}
       <div className="flex items-start justify-between gap-3 mb-3">
         <Link href={`/profile/${post.author.username}`} className="flex items-center gap-3">
@@ -92,7 +188,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <span>@{post.author.username}</span>
               <span>&bull;</span>
-              <span>{post.created_at}</span>
+              <span>{formatRelativeTime(post.created_at)}</span>
               {post.location && (
                 <>
                   <span>&bull;</span>
@@ -102,69 +198,161 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
             </div>
           </div>
         </Link>
-        <button className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1">
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowMenu((prev) => !prev)}
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5"
+            aria-label="Post options"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+
+          {showMenu && (
+            <div className="absolute right-0 top-8 w-44 rounded-xl glass-panel border border-slate-200 dark:border-white/10 shadow-2xl z-30 overflow-hidden">
+              <button
+                type="button"
+                onClick={handleSummarize}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-sphere-500 hover:bg-slate-100 dark:hover:bg-white/5"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Summarize with AI</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Post Link</span>
+              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Post</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Post Text Content */}
       <Link href={`/post/${post.id}`} className="block group">
         <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-wrap group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
-          {post.content}
+          {renderRichContent(post.content)}
         </p>
       </Link>
 
-      {/* Post Media (Image) */}
+      {/* AI Summary Callout */}
+      {(isSummarizing || aiSummary) && (
+        <div className="mb-3 p-3 rounded-xl bg-sphere-500/10 border border-sphere-500/25 text-xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="font-bold text-sphere-400 flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5" />
+              AI Summary
+            </span>
+            {aiSummary && (
+              <button
+                onClick={() => setAiSummary(null)}
+                className="text-[10px] text-slate-400 hover:text-white"
+              >
+                Hide
+              </button>
+            )}
+          </div>
+          {isSummarizing ? (
+            <div className="flex items-center gap-2 text-slate-400">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Distilling key takeaway...</span>
+            </div>
+          ) : (
+            <p className="text-slate-700 dark:text-slate-200 leading-relaxed">{aiSummary}</p>
+          )}
+        </div>
+      )}
+
+      {/* Post Media */}
       {post.media_url && (
-        <Link href={`/post/${post.id}`} className="block rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 mb-3 bg-dark-950">
-          <img
-            src={post.media_url}
-            alt="Post media"
-            className="w-full max-h-[480px] object-cover hover:scale-[1.01] transition-transform duration-300"
-          />
+        <Link
+          href={`/post/${post.id}`}
+          className="block rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 mb-3 bg-dark-950"
+        >
+          {post.media_type === "video" || post.media_url.endsWith(".mp4") ? (
+            <video
+              src={post.media_url}
+              controls
+              className="w-full max-h-[480px] object-cover"
+            />
+          ) : (
+            <img
+              src={post.media_url}
+              alt="Post media"
+              className="w-full max-h-[480px] object-cover hover:scale-[1.01] transition-transform duration-300"
+            />
+          )}
         </Link>
       )}
 
       {/* Action Bar */}
       <div className="flex items-center justify-between pt-2 text-slate-500 dark:text-slate-400 text-xs">
-        {/* Like */}
         <button
-          onClick={toggleLike}
+          onClick={() => togglePostLike(post.id)}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-rose-500/10 transition-colors ${
-            hasLiked ? "text-rose-500 font-bold" : "hover:text-rose-500"
+            post.has_liked ? "text-rose-500 font-bold" : "hover:text-rose-500"
           }`}
         >
-          <Heart className={`w-4 h-4 ${hasLiked ? "fill-rose-500 text-rose-500" : ""}`} />
-          <span>{likesCount}</span>
+          <Heart className={`w-4 h-4 ${post.has_liked ? "fill-rose-500 text-rose-500" : ""}`} />
+          <span>{post.likes_count}</span>
         </button>
 
-        {/* Comment */}
         <button
           onClick={() => setShowComments(!showComments)}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-sphere-500/10 hover:text-sphere-400 transition-colors"
         >
           <MessageCircle className="w-4 h-4" />
-          <span>{commentsList.length}</span>
+          <span>{displayedCommentCount}</span>
         </button>
 
-        {/* Repost */}
-        <button className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-emerald-500/10 hover:text-emerald-400 transition-colors">
-          <Repeat2 className="w-4 h-4" />
-          <span>Share</span>
-        </button>
-
-        {/* Bookmark */}
         <button
-          onClick={() => setHasBookmarked(!hasBookmarked)}
-          className={`p-1.5 rounded-xl hover:bg-amber-500/10 transition-colors ${
-            hasBookmarked ? "text-amber-400" : "hover:text-amber-400"
+          onClick={() => {
+            setReposted((r) => !r);
+            showToast(reposted ? "Removed repost" : "Reposted to your followers!", "success");
+          }}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl hover:bg-emerald-500/10 transition-colors ${
+            reposted ? "text-emerald-400 font-bold" : "hover:text-emerald-400"
           }`}
         >
-          <Bookmark className={`w-4 h-4 ${hasBookmarked ? "fill-amber-400" : ""}`} />
+          <Repeat2 className="w-4 h-4" />
+          <span>{reposted ? "Reposted" : "Repost"}</span>
         </button>
 
-        {/* Share */}
-        <button className="p-1.5 rounded-xl hover:bg-slate-500/10 hover:text-slate-800 dark:hover:text-white transition-colors">
+        <button
+          onClick={() => {
+            togglePostBookmark(post.id);
+            showToast(
+              post.has_bookmarked ? "Removed from Saved" : "Saved to Bookmarks",
+              "info"
+            );
+          }}
+          className={`p-1.5 rounded-xl hover:bg-amber-500/10 transition-colors ${
+            post.has_bookmarked ? "text-amber-400" : "hover:text-amber-400"
+          }`}
+          aria-label="Bookmark post"
+        >
+          <Bookmark className={`w-4 h-4 ${post.has_bookmarked ? "fill-amber-400" : ""}`} />
+        </button>
+
+        <button
+          onClick={handleCopyLink}
+          className="p-1.5 rounded-xl hover:bg-slate-500/10 hover:text-slate-800 dark:hover:text-white transition-colors"
+          aria-label="Share post"
+        >
           <Share2 className="w-4 h-4" />
         </button>
       </div>
@@ -172,7 +360,6 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
       {/* Comments Drawer */}
       {showComments && (
         <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/5 space-y-3">
-          {/* Add Comment Input */}
           <form onSubmit={handleAddComment} className="flex items-center gap-2">
             <img
               src={currentUser.profile_picture}
@@ -188,27 +375,53 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
             />
             <button
               type="submit"
-              className="p-2 rounded-xl bg-sphere-600 text-white hover:bg-sphere-500 transition-colors"
+              disabled={!commentInput.trim()}
+              className="p-2 rounded-xl bg-sphere-600 text-white hover:bg-sphere-500 transition-colors disabled:opacity-40"
             >
               <Send className="w-3.5 h-3.5" />
             </button>
           </form>
 
-          {/* Comments List */}
-          <div className="space-y-2.5">
-            {commentsList.map((c) => (
-              <div key={c.id} className="flex items-start gap-2.5 text-xs">
-                <img src={c.avatar} alt={c.author} className="w-6 h-6 rounded-full object-cover mt-0.5" />
-                <div className="flex-1 bg-slate-100 dark:bg-white/5 p-2.5 rounded-xl">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-slate-900 dark:text-white">{c.author}</span>
-                    <span className="text-[10px] text-slate-500">{c.time}</span>
+          {loadingComments ? (
+            <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Loading comments...</span>
+            </div>
+          ) : commentsList.length === 0 ? (
+            <p className="text-xs text-slate-500 text-center py-2">
+              No comments yet — start the conversation!
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {commentsList.map((c) => (
+                <div key={c.id} className="flex items-start gap-2.5 text-xs">
+                  <Link href={`/profile/${c.author.username}`}>
+                    <img
+                      src={c.author.profile_picture}
+                      alt={c.author.username}
+                      className="w-6 h-6 rounded-full object-cover mt-0.5"
+                    />
+                  </Link>
+                  <div className="flex-1 bg-slate-100 dark:bg-white/5 p-2.5 rounded-xl">
+                    <div className="flex items-center justify-between mb-1">
+                      <Link
+                        href={`/profile/${c.author.username}`}
+                        className="font-bold text-slate-900 dark:text-white hover:underline"
+                      >
+                        {c.author.first_name} {c.author.last_name}
+                      </Link>
+                      <span className="text-[10px] text-slate-500">
+                        {formatRelativeTime(c.created_at)}
+                      </span>
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {c.content}
+                    </p>
                   </div>
-                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{c.content}</p>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </article>

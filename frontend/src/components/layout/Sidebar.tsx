@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Home,
   Compass,
@@ -18,10 +18,10 @@ import {
   Sun,
   Moon,
   LogOut,
-  ExternalLink,
-  Github
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useAppData } from "@/context/AppDataContext";
+import { useToast } from "@/context/ToastContext";
 
 interface SidebarProps {
   onOpenCreatePost?: () => void;
@@ -29,36 +29,64 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ onOpenCreatePost }) => {
   const pathname = usePathname();
-  const { currentUser, isDarkMode, toggleTheme } = useAuth();
+  const router = useRouter();
+  const { currentUser, isDarkMode, toggleTheme, logout, isAuthenticated } = useAuth();
+  const { unreadNotificationsCount, unreadMessagesCount, dataSource } = useAppData();
+  const { showToast } = useToast();
 
   const navItems = [
     { label: "Home Feed", href: "/feed", icon: Home },
     { label: "Explore & Trending", href: "/explore", icon: Compass },
     { label: "Reels & Shorts", href: "/reels", icon: PlaySquare, badge: "New" },
-    { label: "Messages", href: "/messages", icon: MessageSquare, badge: "2" },
+    {
+      label: "Messages",
+      href: "/messages",
+      icon: MessageSquare,
+      badge: unreadMessagesCount > 0 ? String(unreadMessagesCount) : undefined,
+    },
     { label: "Communities", href: "/communities", icon: Users },
-    { label: "Notifications", href: "/notifications", icon: Bell, badge: "3" },
+    {
+      label: "Notifications",
+      href: "/notifications",
+      icon: Bell,
+      badge: unreadNotificationsCount > 0 ? String(unreadNotificationsCount) : undefined,
+    },
     { label: "AI Copilot", href: "/ai-assistant", icon: Sparkles, highlight: true },
     { label: "My Profile", href: `/profile/${currentUser.username}`, icon: User },
     { label: "Settings", href: "/settings", icon: Settings },
     { label: "Admin Console", href: "/admin", icon: ShieldAlert },
   ];
 
+  const handleLogout = () => {
+    logout();
+    showToast("Signed out of your session.", "info");
+    router.push("/auth/login");
+  };
+
   return (
     <aside className="w-64 h-screen sticky top-0 flex flex-col justify-between p-4 border-r border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-950/80 backdrop-blur-xl">
-      <div>
+      <div className="overflow-y-auto no-scrollbar">
         {/* Brand Logo */}
-        <Link href="/" className="flex items-center gap-3 px-3 py-4 mb-4">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sphere-600 via-indigo-500 to-emerald-400 flex items-center justify-center text-white font-extrabold shadow-lg shadow-sphere-500/25">
-            <Sparkles className="w-5 h-5 animate-pulse" />
-          </div>
-          <div>
-            <h1 className="text-lg font-black tracking-tight bg-gradient-to-r from-sphere-600 via-purple-500 to-emerald-400 bg-clip-text text-transparent">
-              SocialSphere
-            </h1>
-            <p className="text-[10px] font-bold text-emerald-400 tracking-widest uppercase">
-              AI Powered
-            </p>
+        <Link href="/" className="flex items-center justify-between px-3 py-3 mb-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sphere-600 via-indigo-500 to-emerald-400 flex items-center justify-center text-white font-extrabold shadow-lg shadow-sphere-500/25">
+              <Sparkles className="w-5 h-5 animate-pulse" />
+            </div>
+            <div>
+              <h1 className="text-lg font-black tracking-tight bg-gradient-to-r from-sphere-600 via-purple-500 to-emerald-400 bg-clip-text text-transparent">
+                SocialSphere
+              </h1>
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    dataSource === "api" ? "bg-emerald-400" : "bg-amber-400"
+                  }`}
+                />
+                <p className="text-[10px] font-bold text-emerald-400 tracking-widest uppercase">
+                  {isAuthenticated ? "Synced Live" : dataSource === "api" ? "API Ready" : "Demo Mode"}
+                </p>
+              </div>
+            </div>
           </div>
         </Link>
 
@@ -66,7 +94,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenCreatePost }) => {
         <nav className="space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = pathname === item.href;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/feed" && pathname.startsWith(item.href));
 
             return (
               <Link
@@ -129,13 +159,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenCreatePost }) => {
             onClick={toggleTheme}
             className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white transition-colors"
           >
-            {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+            {isDarkMode ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-slate-700" />
+            )}
             <span>{isDarkMode ? "Light" : "Dark"}</span>
           </button>
-          <Link href="/auth/login" className="text-xs text-rose-400 hover:underline flex items-center gap-1">
+          <button
+            onClick={handleLogout}
+            className="text-xs text-rose-400 hover:underline flex items-center gap-1"
+          >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Logout</span>
-          </Link>
+            <span>{isAuthenticated ? "Logout" : "Switch"}</span>
+          </button>
         </div>
 
         {/* Current User Card */}
@@ -172,9 +209,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ onOpenCreatePost }) => {
             </a>
           </p>
           <div className="flex items-center gap-2 text-[9px] text-slate-400">
-            <a href="https://github.com/solomontilahun411" target="_blank" rel="noreferrer" className="hover:text-white">GitHub</a>
+            <a
+              href="https://github.com/solomontilahun411"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-white"
+            >
+              GitHub
+            </a>
             <span>&bull;</span>
-            <a href="https://solomon-portifolio.vercel.app" target="_blank" rel="noreferrer" className="hover:text-white">Portfolio</a>
+            <a
+              href="https://solomon-portifolio.vercel.app"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-white"
+            >
+              Portfolio
+            </a>
           </div>
         </div>
       </div>

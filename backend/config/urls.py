@@ -4,14 +4,15 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.http import JsonResponse
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from accounts.views import (
-    RegisterView, CurrentUserView, UserProfileView,
-    FollowToggleView, SearchUsersView
+    CustomTokenObtainPairView,
+    RegisterView,
+    CurrentUserView,
+    UserProfileView,
+    FollowToggleView,
+    SearchUsersView,
 )
 from posts.views import PostViewSet, HashtagViewSet
 from stories.views import StoryViewSet, ReelViewSet
@@ -19,7 +20,11 @@ from chat.views import ConversationViewSet
 from communities.views import CommunityViewSet
 from notifications.views import NotificationViewSet
 from ai_services.views import (
-    AICaptionGenerateView, AISummarizeView, AIModerateContentView
+    AICaptionGenerateView,
+    AISummarizeView,
+    AIModerateContentView,
+    ContentFlagViewSet,
+    AdminStatsView,
 )
 
 router = DefaultRouter()
@@ -30,6 +35,8 @@ router.register(r'reels', ReelViewSet, basename='reel')
 router.register(r'conversations', ConversationViewSet, basename='conversation')
 router.register(r'communities', CommunityViewSet, basename='community')
 router.register(r'notifications', NotificationViewSet, basename='notification')
+router.register(r'ai/flags', ContentFlagViewSet, basename='content-flag')
+
 
 def health_check(request):
     return JsonResponse({'status': 'ok', 'service': 'SocialSphere AI API'})
@@ -41,7 +48,7 @@ urlpatterns = [
 
     # Authentication
     path('api/auth/register/', RegisterView.as_view(), name='register'),
-    path('api/auth/login/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/auth/login/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/auth/me/', CurrentUserView.as_view(), name='current_user'),
 
@@ -50,10 +57,11 @@ urlpatterns = [
     path('api/users/follow/<str:username>/', FollowToggleView.as_view(), name='follow_toggle'),
     path('api/users/search/', SearchUsersView.as_view(), name='search_users'),
 
-    # AI Endpoints
+    # AI & Moderation Endpoints
     path('api/ai/generate-caption/', AICaptionGenerateView.as_view(), name='ai_caption'),
     path('api/ai/summarize/', AISummarizeView.as_view(), name='ai_summarize'),
     path('api/ai/moderate/', AIModerateContentView.as_view(), name='ai_moderate'),
+    path('api/admin/stats/', AdminStatsView.as_view(), name='admin_stats'),
 
     # Router endpoints
     path('api/', include(router.urls)),

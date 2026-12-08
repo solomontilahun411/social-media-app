@@ -7,11 +7,13 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
 from django.contrib.auth import get_user_model
+from accounts.models import Follow
 from posts.models import Post, Hashtag, PostLike, Comment
 from stories.models import Story, Reel, ReelLike
 from chat.models import Conversation, ConversationMember, Message
 from communities.models import Community, CommunityMember
 from notifications.models import Notification
+from ai_services.models import ContentFlag
 
 User = get_user_model()
 
@@ -135,10 +137,25 @@ for p in posts_data:
         }
     )
     if created:
+        for word in p["content"].split():
+            if word.startswith("#"):
+                clean_tag = word.strip("#.,!?").lower()
+                if clean_tag:
+                    tag_obj, _ = Hashtag.objects.get_or_create(tag=clean_tag)
+                    post.hashtags.add(tag_obj)
         PostLike.objects.get_or_create(post=post, user=alex_user, defaults={"reaction": "love"})
         PostLike.objects.get_or_create(post=post, user=sophia_user, defaults={"reaction": "fire"})
         Comment.objects.create(post=post, author=elena_user, content="Stunning work! The architecture looks clean and scalable. 👏")
         Comment.objects.create(post=post, author=sophia_user, content="Loving the real-time capabilities and AI features!")
+
+Follow.objects.get_or_create(follower=solomon_user, following=elena_user, defaults={"is_accepted": True})
+Follow.objects.get_or_create(follower=solomon_user, following=alex_user, defaults={"is_accepted": True})
+Follow.objects.get_or_create(follower=elena_user, following=solomon_user, defaults={"is_accepted": True})
+
+ContentFlag.objects.get_or_create(
+    reason="Automated review check: high link density",
+    defaults={"confidence_score": 0.87, "status": "pending"}
+)
 
 # 4. Stories
 stories_data = [

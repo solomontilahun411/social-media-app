@@ -29,9 +29,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def receive(self, text_data=None, bytes_data=None):
         if not text_data:
             return
-        data = json.loads(text_data)
-        message = data.get("message", "").strip()
-        sender = data.get("sender", "anonymous")
+        try:
+            data = json.loads(text_data)
+        except json.JSONDecodeError:
+            return
+        message = str(data.get("message", "")).strip()
+        sender = str(data.get("sender", "anonymous")).strip() or "anonymous"
         if not message:
             return
 
