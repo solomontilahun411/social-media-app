@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Heart,
   MessageCircle,
@@ -65,8 +66,9 @@ function renderRichContent(text: string) {
 }
 
 export const PostCard: React.FC<PostCardProps> = ({ post }) => {
+  const router = useRouter();
   const { currentUser, isAuthenticated } = useAuth();
-  const { togglePostLike, togglePostBookmark, deletePost } = useAppData();
+  const { togglePostLike, togglePostBookmark, deletePost, incrementPostCommentsCount } = useAppData();
   const { showToast } = useToast();
 
   const [showComments, setShowComments] = useState(false);
@@ -74,7 +76,6 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
   const [commentsList, setCommentsList] = useState<Comment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [loadingComments, setLoadingComments] = useState(false);
-  const [extraCommentCount, setExtraCommentCount] = useState(0);
 
   const [showMenu, setShowMenu] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
@@ -110,7 +111,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
       const created = await createPostCommentApi(post.id, content);
       if (created) {
         setCommentsList((prev) => [...prev, created]);
-        setExtraCommentCount((c) => c + 1);
+        incrementPostCommentsCount(post.id);
         return;
       }
     }
@@ -123,7 +124,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
       created_at: new Date().toISOString(),
     };
     setCommentsList((prev) => [...prev, localComment]);
-    setExtraCommentCount((c) => c + 1);
+    incrementPostCommentsCount(post.id);
   };
 
   const handleSummarize = async () => {
@@ -155,10 +156,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
     }
   };
 
-  const displayedCommentCount = Math.max(
-    post.comments_count + extraCommentCount,
-    commentsList.length
-  );
+  const displayedCommentCount = Math.max(post.comments_count, commentsList.length);
 
   return (
     <article className="border-b border-slate-200 dark:border-white/5 bg-white/70 dark:bg-dark-900/30 hover:bg-slate-50/50 dark:hover:bg-dark-900/60 transition-colors p-4 md:p-5 relative">
@@ -242,12 +240,15 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
         </div>
       </div>
 
-      {/* Post Text Content */}
-      <Link href={`/post/${post.id}`} className="block group">
+      {/* Post Text Content (avoid nested <a> inside <Link> for rich hashtags/mentions) */}
+      <div
+        onClick={() => router.push(`/post/${post.id}`)}
+        className="block group cursor-pointer"
+      >
         <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-wrap group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
           {renderRichContent(post.content)}
         </p>
-      </Link>
+      </div>
 
       {/* AI Summary Callout */}
       {(isSummarizing || aiSummary) && (
@@ -278,26 +279,27 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
       )}
 
       {/* Post Media */}
-      {post.media_url && (
-        <Link
-          href={`/post/${post.id}`}
-          className="block rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 mb-3 bg-dark-950"
-        >
-          {post.media_type === "video" || post.media_url.endsWith(".mp4") ? (
+      {post.media_url &&
+        (post.media_type === "video" || post.media_url.endsWith(".mp4") ? (
+          <div className="block rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 mb-3 bg-dark-950">
             <video
               src={post.media_url}
               controls
               className="w-full max-h-[480px] object-cover"
             />
-          ) : (
+          </div>
+        ) : (
+          <Link
+            href={`/post/${post.id}`}
+            className="block rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 mb-3 bg-dark-950"
+          >
             <img
               src={post.media_url}
               alt="Post media"
               className="w-full max-h-[480px] object-cover hover:scale-[1.01] transition-transform duration-300"
             />
-          )}
-        </Link>
-      )}
+          </Link>
+        ))}
 
       {/* Action Bar */}
       <div className="flex items-center justify-between pt-2 text-slate-500 dark:text-slate-400 text-xs">

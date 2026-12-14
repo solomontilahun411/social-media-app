@@ -28,7 +28,7 @@ export default function PostDetailPage() {
   const postId = Number(params.id);
 
   const { currentUser, isAuthenticated, toggleFollow, allUsers } = useAuth();
-  const { posts, togglePostLike, togglePostBookmark } = useAppData();
+  const { posts, togglePostLike, togglePostBookmark, incrementPostCommentsCount } = useAppData();
   const { showToast } = useToast();
 
   const contextPost = posts.find((p) => p.id === postId);
@@ -78,6 +78,7 @@ export default function PostDetailPage() {
       const created = await createPostCommentApi(post.id, content);
       if (created) {
         setComments((prev) => [created, ...prev]);
+        incrementPostCommentsCount(post.id);
         showToast('Comment posted!', 'success');
         return;
       }
@@ -91,6 +92,7 @@ export default function PostDetailPage() {
       created_at: new Date().toISOString(),
     };
     setComments((prev) => [newComment, ...prev]);
+    incrementPostCommentsCount(post.id);
     showToast('Comment added!', 'success');
   };
 

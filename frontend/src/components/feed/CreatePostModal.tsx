@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 import { useToast } from "@/context/ToastContext";
 import { generateAICaption, moderateContentApi } from "@/lib/api";
+import { MediaUploadField } from "@/components/common/MediaUploadField";
 
 interface CreatePostModalProps {
   isOpen: boolean;
@@ -157,23 +158,16 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             </div>
           )}
 
-          {/* Optional Media URL input */}
-          <div>
-            <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-              Image or Video URL (Optional)
-            </label>
-            <input
-              type="url"
-              value={mediaUrl}
-              onChange={(e) => {
-                setMediaUrl(e.target.value);
-                if (e.target.value.endsWith(".mp4")) setMediaType("video");
-                else if (e.target.value) setMediaType("image");
-              }}
-              placeholder="https://images.unsplash.com/..."
-              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500 text-slate-900 dark:text-white"
-            />
-          </div>
+          {/* Upload or Paste Media */}
+          <MediaUploadField
+            label="Photo or Video (Optional)"
+            value={mediaUrl}
+            onChange={(url, type) => {
+              setMediaUrl(url);
+              if (type) setMediaType(type);
+            }}
+            previewHeightClass="max-h-40"
+          />
 
           {showLocation && (
             <div>

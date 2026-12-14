@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -60,3 +61,19 @@ class PostsAPITests(APITestCase):
         items = res_filtered.data.get('results', res_filtered.data)
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]['id'], post.id)
+
+    def test_media_upload_accepts_image_and_rejects_invalid_type(self):
+        unauth_file = SimpleUploadedFile('pic.png', b'\x89PNG\r\n\x1a\n', content_type='image/png')
+        unauth_res = self.client.post('/api/media/upload/', {'file': unauth_file}, format='multipart')
+        self.assertEqual(unauth_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.alice)
+        valid_file = SimpleUploadedFile('avatar.png', b'\x89PNG\r\n\x1a\n', content_type='image/png')
+        res = self.client.post('/api/media/upload/', {'file': valid_file}, format='multipart')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['media_type'], 'image')
+        self.assertIn('/media/uploads/', res.data['url'])
+
+        bad_file = SimpleUploadedFile('script.exe', b'MZ', content_type='application/octet-stream')
+        bad_res = self.client.post('/api/media/upload/', {'file': bad_file}, format='multipart')
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)

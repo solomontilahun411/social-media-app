@@ -49,12 +49,15 @@ interface AppDataContextType {
   deletePost: (postId: number) => Promise<boolean>;
   togglePostLike: (postId: number) => Promise<void>;
   togglePostBookmark: (postId: number) => Promise<void>;
+  incrementPostCommentsCount: (postId: number) => void;
   createStory: (payload: { media_url: string; caption?: string }) => Promise<Story>;
   toggleCommunityJoin: (slug: string) => Promise<void>;
   createCommunity: (payload: {
     name: string;
     description: string;
     is_private?: boolean;
+    avatar_url?: string;
+    banner_url?: string;
   }) => Promise<Community>;
   markAllNotificationsRead: () => Promise<void>;
   markNotificationRead: (id: number) => Promise<void>;
@@ -226,6 +229,14 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [isAuthenticated]
   );
 
+  const incrementPostCommentsCount = useCallback((postId: number) => {
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId ? { ...p, comments_count: (p.comments_count || 0) + 1 } : p
+      )
+    );
+  }, []);
+
   const createStory = useCallback(
     async (payload: { media_url: string; caption?: string }) => {
       if (isAuthenticated) {
@@ -281,7 +292,13 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const createCommunity = useCallback(
-    async (payload: { name: string; description: string; is_private?: boolean }) => {
+    async (payload: {
+      name: string;
+      description: string;
+      is_private?: boolean;
+      avatar_url?: string;
+      banner_url?: string;
+    }) => {
       if (isAuthenticated) {
         const created = await createCommunityApi(payload);
         if (created) {
@@ -299,8 +316,10 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         slug: slug || `hub-${Date.now()}`,
         description: payload.description,
         avatar_url:
+          payload.avatar_url ||
           "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=400&q=80",
         banner_url:
+          payload.banner_url ||
           "https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80",
         creator: currentUser,
         is_private: Boolean(payload.is_private),
@@ -357,6 +376,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deletePost,
         togglePostLike,
         togglePostBookmark,
+        incrementPostCommentsCount,
         createStory,
         toggleCommunityJoin,
         createCommunity,

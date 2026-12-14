@@ -548,3 +548,78 @@ export async function reviewContentFlagApi(
 export async function fetchAdminStatsApi(): Promise<AdminStats | null> {
   return apiFetch<AdminStats>("/api/admin/stats/");
 }
+
+export interface MediaUploadResult {
+  url: string;
+  media_type: "image" | "video";
+  source: "api" | "local";
+  error?: string;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadMediaApi(file: File): Promise<MediaUploadResult> {
+  const isVideo = file.type.startsWith("video/");
+  const detectedType: "image" | "video" = isVideo ? "video" : "image";
+  const base = getApiBase();
+  const token = getAccessToken();
+
+  if (base && token) {
+    const send = async (authToken: string) => {
+      const form = new FormData();
+      form.append("file", file);
+      return fetch(`${base}/api/media/upload/`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: form,
+      });
+    };
+
+    try {
+      let res = await send(token);
+      if (res.status === 401 && getRefreshToken()) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          res = await send(refreshed);
+        }
+      }
+      if (res.ok) {
+        const data = (await res.json()) as {
+          url: string;
+          media_type: "image" | "video";
+        };
+        return { url: data.url, media_type: data.media_type, source: "api" };
+      }
+      const errBody = await res.json().catch(() => ({}));
+      if (res.status === 400 && errBody?.error) {
+        return {
+          url: "",
+          media_type: detectedType,
+          source: "local",
+          error: String(errBody.error),
+        };
+      }
+    } catch {
+      // Fall through to local preview fallback
+    }
+  }
+
+  if (isVideo || file.size > 4 * 1024 * 1024) {
+    return {
+      url: URL.createObjectURL(file),
+      media_type: detectedType,
+      source: "local",
+    };
+  }
+  const dataUrl = await readFileAsDataUrl(file);
+  return { url: dataUrl, media_type: detectedType, source: "local" };
+}

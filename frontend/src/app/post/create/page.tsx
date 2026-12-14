@@ -7,6 +7,7 @@ import { Sparkles, Loader2, MapPin, ShieldAlert } from "lucide-react";
 import { useAppData } from "@/context/AppDataContext";
 import { useToast } from "@/context/ToastContext";
 import { generateAICaption, moderateContentApi } from "@/lib/api";
+import { MediaUploadField } from "@/components/common/MediaUploadField";
 
 export default function CreatePostPage() {
   const router = useRouter();
@@ -126,38 +127,26 @@ export default function CreatePostPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold block mb-1">Image / Video URL</label>
-              <input
-                type="url"
-                value={mediaUrl}
-                onChange={(e) => setMediaUrl(e.target.value)}
-                placeholder="https://images.unsplash.com/..."
-                className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500"
-              />
-            </div>
+          <MediaUploadField
+            label="Upload Photo or Video (Optional)"
+            value={mediaUrl}
+            onChange={(url) => setMediaUrl(url)}
+            previewHeightClass="max-h-56"
+          />
 
-            <div>
-              <label className="text-xs font-bold block mb-1 flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-emerald-400" />
-                <span>Location (Optional)</span>
-              </label>
-              <input
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="Addis Ababa, Ethiopia"
-                className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500"
-              />
-            </div>
+          <div>
+            <label className="text-xs font-bold block mb-1 flex items-center gap-1">
+              <MapPin className="w-3 h-3 text-emerald-400" />
+              <span>Location (Optional)</span>
+            </label>
+            <input
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Addis Ababa, Ethiopia"
+              className="w-full text-xs px-3 py-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500"
+            />
           </div>
-
-          {mediaUrl && (
-            <div className="rounded-xl overflow-hidden border border-white/10 max-h-56">
-              <img src={mediaUrl} alt="Preview" className="w-full h-full object-cover" />
-            </div>
-          )}
 
           <button
             type="submit"

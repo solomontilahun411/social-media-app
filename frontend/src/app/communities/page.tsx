@@ -5,6 +5,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { Plus, Globe, Lock, X, Loader2 } from "lucide-react";
 import { useAppData } from "@/context/AppDataContext";
 import { useToast } from "@/context/ToastContext";
+import { MediaUploadField } from "@/components/common/MediaUploadField";
 
 export default function CommunitiesPage() {
   const { communities, toggleCommunityJoin, createCommunity } = useAppData();
@@ -13,6 +14,7 @@ export default function CommunitiesPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
   const [isPrivate, setIsPrivate] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -30,10 +32,12 @@ export default function CommunitiesPage() {
         name: name.trim(),
         description: description.trim(),
         is_private: isPrivate,
+        avatar_url: avatarUrl || undefined,
       });
       showToast(`Community "${name.trim()}" created!`, "success");
       setName("");
       setDescription("");
+      setAvatarUrl("");
       setIsPrivate(false);
       setIsCreateOpen(false);
     } finally {
@@ -156,6 +160,14 @@ export default function CommunitiesPage() {
                   className="w-full text-xs p-3 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500 resize-none"
                 />
               </div>
+
+              <MediaUploadField
+                label="Community Avatar (Optional)"
+                value={avatarUrl}
+                onChange={(url) => setAvatarUrl(url)}
+                allowVideo={false}
+                previewHeightClass="max-h-28"
+              />
 
               <label className="flex items-center justify-between p-3 rounded-xl bg-slate-100 dark:bg-white/5 cursor-pointer">
                 <div>

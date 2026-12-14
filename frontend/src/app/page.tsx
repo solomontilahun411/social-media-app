@@ -6,7 +6,7 @@ import { Sparkles, ArrowRight, ShieldCheck, Zap, Users, MessageSquare, PlaySquar
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-dark-950 text-slate-900 dark:text-white selection:bg-sphere-500 selection:text-white flex flex-col justify-between">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 dark:bg-dark-950 text-slate-900 dark:text-white selection:bg-sphere-500 selection:text-white flex flex-col justify-between">
       <div>
         {/* Top Navbar */}
         <header className="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between">
@@ -49,7 +49,7 @@ export default function LandingPage() {
             <span>The Next-Generation AI-Driven Social Ecosystem</span>
           </div>
 
-          <h1 className="text-4xl md:text-6xl font-black tracking-tight leading-tight max-w-4xl mx-auto mb-6">
+          <h1 className="text-3xl sm:text-4xl md:text-6xl font-black tracking-tight leading-tight max-w-4xl mx-auto mb-6 break-words">
             Connect, Create & Collaborate with{" "}
             <span className="bg-gradient-to-r from-sphere-500 via-purple-400 to-emerald-400 bg-clip-text text-transparent">
               Native AI Superpowers

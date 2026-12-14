@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 import { useToast } from "@/context/ToastContext";
 import { formatStoryExpiry } from "@/lib/formatters";
+import { MediaUploadField } from "@/components/common/MediaUploadField";
 
 export const StoriesBar: React.FC = () => {
   const { currentUser } = useAuth();
@@ -143,21 +144,13 @@ export const StoriesBar: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleCreateStory} className="p-5 space-y-4">
-              <div>
-                <label className="text-xs font-bold block mb-1">Image URL</label>
-                <input
-                  type="url"
-                  required
-                  value={newStoryUrl}
-                  onChange={(e) => setNewStoryUrl(e.target.value)}
-                  className="w-full text-xs px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500"
-                />
-              </div>
-              {newStoryUrl && (
-                <div className="rounded-xl overflow-hidden h-44 border border-white/10">
-                  <img src={newStoryUrl} alt="Story preview" className="w-full h-full object-cover" />
-                </div>
-              )}
+              <MediaUploadField
+                label="Upload Story Photo"
+                value={newStoryUrl}
+                onChange={(url) => setNewStoryUrl(url)}
+                allowVideo={false}
+                previewHeightClass="h-44"
+              />
               <div>
                 <label className="text-xs font-bold block mb-1">Caption (Optional)</label>
                 <input

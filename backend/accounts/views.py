@@ -107,7 +107,7 @@ class SearchUsersView(generics.ListAPIView):
     def get_queryset(self):
         query = self.request.query_params.get('q', '').strip()
         if not query:
-            return User.objects.all().order_by('-id')[:12]
+            return User.objects.all().order_by('id')[:12]
         return User.objects.filter(
             Q(username__icontains=query)
             | Q(first_name__icontains=query)

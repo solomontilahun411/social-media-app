@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 import { useToast } from "@/context/ToastContext";
 import { PostCard } from "@/components/feed/PostCard";
+import { MediaUploadField } from "@/components/common/MediaUploadField";
 import { User } from "@/types";
 import { fetchUserProfile, startDirectMessageApi } from "@/lib/api";
 import {
@@ -45,6 +46,8 @@ export default function ProfilePage() {
   const [bio, setBio] = useState(currentUser.bio);
   const [location, setLocation] = useState(currentUser.location);
   const [website, setWebsite] = useState(currentUser.website);
+  const [profilePicture, setProfilePicture] = useState(currentUser.profile_picture);
+  const [coverPhoto, setCoverPhoto] = useState(currentUser.cover_photo);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -65,6 +68,8 @@ export default function ProfilePage() {
     setBio(currentUser.bio);
     setLocation(currentUser.location);
     setWebsite(currentUser.website);
+    setProfilePicture(currentUser.profile_picture);
+    setCoverPhoto(currentUser.cover_photo);
     setIsEditOpen(true);
   };
 
@@ -78,6 +83,8 @@ export default function ProfilePage() {
         bio: bio.trim(),
         location: location.trim(),
         website: website.trim(),
+        profile_picture: profilePicture.trim() || currentUser.profile_picture,
+        cover_photo: coverPhoto.trim() || currentUser.cover_photo,
       });
       showToast("Profile updated!", "success");
       setIsEditOpen(false);
@@ -293,7 +300,21 @@ export default function ProfilePage() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleSaveProfile} className="p-5 space-y-3.5">
+            <form onSubmit={handleSaveProfile} className="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
+              <MediaUploadField
+                label="Profile Picture"
+                value={profilePicture}
+                onChange={(url) => setProfilePicture(url)}
+                allowVideo={false}
+                previewHeightClass="max-h-28"
+              />
+              <MediaUploadField
+                label="Cover Photo"
+                value={coverPhoto}
+                onChange={(url) => setCoverPhoto(url)}
+                allowVideo={false}
+                previewHeightClass="max-h-28"
+              />
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold block mb-1">First Name</label>

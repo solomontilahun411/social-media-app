@@ -1,9 +1,15 @@
-﻿import re
+﻿import os
+import re
+import uuid
 
+from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db.models import Count, F, Q
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from accounts.models import Follow
 from notifications.models import Notification
@@ -186,3 +192,56 @@ class HashtagViewSet(viewsets.ReadOnlyModelViewSet):
         if q:
             qs = qs.filter(tag__icontains=q)
         return qs
+
+
+ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
+ALLOWED_VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mov'}
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+
+class MediaUploadView(APIView):
+    """Upload image or video files to Django media storage and return an absolute URL."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        file_obj = request.FILES.get('file')
+        if not file_obj:
+            return Response(
+                {'error': 'No file provided.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if file_obj.size > MAX_UPLOAD_BYTES:
+            return Response(
+                {'error': 'File exceeds the 25MB size limit.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        _, ext = os.path.splitext(file_obj.name.lower())
+        if ext in ALLOWED_IMAGE_EXTENSIONS:
+            media_type = 'image'
+        elif ext in ALLOWED_VIDEO_EXTENSIONS:
+            media_type = 'video'
+        else:
+            return Response(
+                {'error': 'Unsupported file type. Allowed: JPG, PNG, GIF, WEBP, MP4, WEBM, MOV.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        rel_path = f'uploads/{request.user.id}/{uuid.uuid4().hex}{ext}'
+        saved_path = default_storage.save(rel_path, file_obj)
+        relative_url = f'{settings.MEDIA_URL}{saved_path}'
+        absolute_url = request.build_absolute_uri(relative_url)
+
+        return Response(
+            {
+                'url': absolute_url,
+                'relative_url': relative_url,
+                'media_type': media_type,
+                'filename': os.path.basename(saved_path),
+                'size': file_obj.size,
+            },
+            status=status.HTTP_201_CREATED,
+        )
