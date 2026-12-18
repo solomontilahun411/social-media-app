@@ -77,3 +77,21 @@ class PostsAPITests(APITestCase):
         bad_file = SimpleUploadedFile('script.exe', b'MZ', content_type='application/octet-stream')
         bad_res = self.client.post('/api/media/upload/', {'file': bad_file}, format='multipart')
         self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_edit_post_resyncs_hashtags_and_blocks_other_users(self):
+        post = Post.objects.create(author=self.alice, content='Initial #OldTag')
+        self.client.force_authenticate(user=self.bob)
+        forbidden = self.client.patch(
+            f'/api/posts/{post.id}/', {'content': 'Hacked'}, format='json'
+        )
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.alice)
+        updated = self.client.patch(
+            f'/api/posts/{post.id}/',
+            {'content': 'Updated with #NewTag and #Django'},
+            format='json',
+        )
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        tags = {t['tag'] for t in updated.data['hashtags']}
+        self.assertEqual(tags, {'newtag', 'django'})

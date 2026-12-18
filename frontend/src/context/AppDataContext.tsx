@@ -19,14 +19,17 @@ import {
   fetchFeedPosts,
   fetchNotificationsApi,
   fetchStoriesApi,
+  getWsBaseUrl,
   markAllNotificationsReadApi,
   markNotificationReadApi,
   toggleBookmarkPostApi,
   toggleJoinCommunityApi,
   toggleLikePostApi,
+  updatePostApi,
 } from "@/lib/api";
 import { extractHashtagsFromText } from "@/lib/formatters";
 import { useAuth } from "./AuthContext";
+import { useToast } from "./ToastContext";
 
 interface AppDataContextType {
   posts: Post[];
@@ -47,6 +50,7 @@ interface AppDataContextType {
     is_ai_generated?: boolean;
   }) => Promise<Post>;
   deletePost: (postId: number) => Promise<boolean>;
+  updatePost: (postId: number, patch: { content: string; location?: string }) => Promise<boolean>;
   togglePostLike: (postId: number) => Promise<void>;
   togglePostBookmark: (postId: number) => Promise<void>;
   incrementPostCommentsCount: (postId: number) => void;
@@ -68,6 +72,7 @@ const AppDataContext = createContext<AppDataContextType | undefined>(undefined);
 
 export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser, isAuthenticated } = useAuth();
+  const { showToast } = useToast();
   const [posts, setPosts] = useState<Post[]>(mockPosts);
   const [isLoadingPosts, setIsLoadingPosts] = useState<boolean>(true);
   const [dataSource, setDataSource] = useState<"api" | "mock">("mock");
@@ -124,6 +129,32 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [isAuthenticated, refreshFeed]);
 
+  // Real-time notification WebSocket listener
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser?.id) return;
+    const wsBase = getWsBaseUrl();
+    if (!wsBase) return;
+
+    const socket = new WebSocket(`${wsBase}/ws/notifications/${currentUser.id}/`);
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data?.type === "notification" && data.notification) {
+          const incoming = data.notification as Notification;
+          setNotifications((prev) =>
+            prev.some((n) => n.id === incoming.id) ? prev : [incoming, ...prev]
+          );
+          showToast(incoming.title, "info");
+        }
+      } catch {
+        // Ignore malformed payloads
+      }
+    };
+    return () => {
+      socket.close();
+    };
+  }, [isAuthenticated, currentUser?.id, showToast]);
+
   const createPost = useCallback(
     async (payload: {
       content: string;
@@ -174,6 +205,39 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (!ok) return false;
       }
       setPosts((prev) => prev.filter((p) => p.id !== postId));
+      return true;
+    },
+    [isAuthenticated]
+  );
+
+  const updatePost = useCallback(
+    async (postId: number, patch: { content: string; location?: string }) => {
+      if (isAuthenticated) {
+        const updated = await updatePostApi(postId, patch);
+        if (updated) {
+          setPosts((prev) => prev.map((p) => (p.id === postId ? updated : p)));
+          return true;
+        }
+      }
+      const tags = extractHashtagsFromText(patch.content).map((tag, idx) => ({
+        id: Date.now() + idx,
+        tag,
+        posts_count: 1,
+        is_trending: false,
+      }));
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                content: patch.content,
+                location: patch.location ?? p.location,
+                hashtags: tags,
+                updated_at: new Date().toISOString(),
+              }
+            : p
+        )
+      );
       return true;
     },
     [isAuthenticated]
@@ -374,6 +438,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         refreshFeed,
         createPost,
         deletePost,
+        updatePost,
         togglePostLike,
         togglePostBookmark,
         incrementPostCommentsCount,

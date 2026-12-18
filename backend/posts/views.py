@@ -84,6 +84,17 @@ class PostViewSet(viewsets.ModelViewSet):
 
         return qs
 
+    def _sync_hashtags(self, post, content):
+        post.hashtags.clear()
+        tags = {t.lower() for t in re.findall(r'#([A-Za-z0-9_]+)', content or '')}
+        for t in tags:
+            tag_obj, created = Hashtag.objects.get_or_create(tag=t)
+            if created:
+                Hashtag.objects.filter(pk=tag_obj.pk).update(posts_count=1)
+            else:
+                Hashtag.objects.filter(pk=tag_obj.pk).update(posts_count=F('posts_count') + 1)
+            post.hashtags.add(tag_obj)
+
     def perform_create(self, serializer):
         content = self.request.data.get('content', '')
         media_url = self.request.data.get('media_url', '') or ''
@@ -92,11 +103,12 @@ class PostViewSet(viewsets.ModelViewSet):
             author=self.request.user,
             media_type=media_type,
         )
-        tags = {t.lower() for t in re.findall(r'#([A-Za-z0-9_]+)', content)}
-        for t in tags:
-            tag_obj, _ = Hashtag.objects.get_or_create(tag=t)
-            Hashtag.objects.filter(pk=tag_obj.pk).update(posts_count=F('posts_count') + 1)
-            post.hashtags.add(tag_obj)
+        self._sync_hashtags(post, content)
+
+    def perform_update(self, serializer):
+        post = serializer.save()
+        if 'content' in serializer.validated_data:
+            self._sync_hashtags(post, post.content)
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def like(self, request, pk=None):

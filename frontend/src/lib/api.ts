@@ -26,6 +26,16 @@ export function getApiBase(): string {
   return "";
 }
 
+export function getWsBaseUrl(): string {
+  const wsEnv = (process.env.NEXT_PUBLIC_WS_URL || "").replace(/\/+$/, "");
+  if (wsEnv) return wsEnv;
+  const apiBase = getApiBase();
+  if (apiBase) {
+    return apiBase.replace(/^http/, "ws");
+  }
+  return "";
+}
+
 const ACCESS_KEY = "socialsphere_access_token";
 const REFRESH_KEY = "socialsphere_refresh_token";
 
@@ -279,6 +289,16 @@ export async function createPostApi(payload: {
   });
 }
 
+export async function updatePostApi(
+  postId: number,
+  patch: { content?: string; location?: string }
+): Promise<Post | null> {
+  return apiFetch<Post>(`/api/posts/${postId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
 export async function deletePostApi(postId: number): Promise<boolean> {
   const res = await apiFetch(`/api/posts/${postId}/`, { method: "DELETE" });
   return res !== null;
@@ -344,6 +364,17 @@ export async function fetchReelsApi(): Promise<Reel[] | null> {
   return unwrapPaginated(remote);
 }
 
+export async function createReelApi(payload: {
+  video_url: string;
+  caption: string;
+  audio_title?: string;
+}): Promise<Reel | null> {
+  return apiFetch<Reel>("/api/reels/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function toggleLikeReelApi(
   reelId: number
 ): Promise<{ liked: boolean; likes_count: number } | null> {
@@ -377,11 +408,19 @@ export async function fetchConversationMessagesApi(
 
 export async function sendConversationMessageApi(
   convId: number,
-  content: string
+  content: string,
+  options?: {
+    message_type?: "text" | "image" | "video" | "audio" | "file";
+    attachment_url?: string;
+  }
 ): Promise<Message | null> {
   return apiFetch<Message>(`/api/conversations/${convId}/messages/`, {
     method: "POST",
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({
+      content,
+      message_type: options?.message_type || "text",
+      attachment_url: options?.attachment_url || "",
+    }),
   });
 }
 

@@ -35,7 +35,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
             return
         message = str(data.get("message", "")).strip()
         sender = str(data.get("sender", "anonymous")).strip() or "anonymous"
-        if not message:
+        message_type = str(data.get("message_type", "text")).strip() or "text"
+        attachment_url = str(data.get("attachment_url", "")).strip()
+        if not message and not attachment_url:
             return
 
         await self.channel_layer.group_send(
@@ -44,6 +46,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 "type": "chat_message",
                 "message": message,
                 "sender": sender,
+                "message_type": message_type,
+                "attachment_url": attachment_url,
             },
         )
 
@@ -51,4 +55,6 @@ class ChatConsumer(AsyncWebsocketConsumer):
         await self.send(text_data=json.dumps({
             "message": event["message"],
             "sender": event["sender"],
+            "message_type": event.get("message_type", "text"),
+            "attachment_url": event.get("attachment_url", ""),
         }))

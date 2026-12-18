@@ -10,6 +10,8 @@ import {
   ArrowLeft,
   X,
   MessageSquarePlus,
+  Paperclip,
+  Loader2,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
@@ -17,21 +19,12 @@ import { useToast } from "@/context/ToastContext";
 import { Conversation, Message } from "@/types";
 import {
   fetchConversationMessagesApi,
-  getApiBase,
+  getWsBaseUrl,
   sendConversationMessageApi,
   startDirectMessageApi,
+  uploadMediaApi,
 } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/formatters";
-
-function getWsBaseUrl(): string {
-  const wsEnv = process.env.NEXT_PUBLIC_WS_URL;
-  if (wsEnv) return wsEnv.replace(/\/+$/, "");
-  const apiBase = getApiBase();
-  if (apiBase) {
-    return apiBase.replace(/^http/, "ws").replace(/\/+$/, "");
-  }
-  return "";
-}
 
 export default function MessagesPage() {
   const { currentUser, allUsers, isAuthenticated } = useAuth();
@@ -42,10 +35,16 @@ export default function MessagesPage() {
   const [mobileShowChat, setMobileShowChat] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [inputText, setInputText] = useState("");
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    url: string;
+    type: "image" | "video";
+  } | null>(null);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [messagesByConv, setMessagesByConv] = useState<Record<number, Message[]>>(() => {
     const seeded: Record<number, Message[]> = {};
@@ -98,7 +97,9 @@ export default function MessagesPage() {
     socket.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        if (!data.message || data.sender === currentUser.username) return;
+        if ((!data.message && !data.attachment_url) || data.sender === currentUser.username) {
+          return;
+        }
         const senderUser =
           activeConv.members_list.find((m) => m.username === data.sender) ||
           allUsers.find((u) => u.username === data.sender) ||
@@ -108,8 +109,9 @@ export default function MessagesPage() {
           id: Date.now(),
           conversation: activeConv.id,
           sender: senderUser,
-          content: data.message,
-          message_type: "text",
+          content: data.message || "",
+          message_type: data.message_type || "text",
+          attachment_url: data.attachment_url || undefined,
           is_read: true,
           created_at: new Date().toISOString(),
         };
@@ -141,17 +143,41 @@ export default function MessagesPage() {
     );
   };
 
+  const handleAttachFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingMedia(true);
+    try {
+      const res = await uploadMediaApi(file);
+      if (res.error) {
+        showToast(res.error, "error");
+        return;
+      }
+      setPendingAttachment({ url: res.url, type: res.media_type });
+    } finally {
+      setIsUploadingMedia(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() || !activeConv) return;
+    if ((!inputText.trim() && !pendingAttachment) || !activeConv) return;
     const content = inputText.trim();
+    const attachment = pendingAttachment;
     setInputText("");
+    setPendingAttachment(null);
+
+    const msgType = attachment ? attachment.type : "text";
+    const attachmentUrl = attachment?.url || "";
 
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && wsConnected) {
       wsRef.current.send(
         JSON.stringify({
           message: content,
           sender: currentUser.username,
+          message_type: msgType,
+          attachment_url: attachmentUrl,
         })
       );
     }
@@ -161,13 +187,17 @@ export default function MessagesPage() {
       conversation: activeConv.id,
       sender: currentUser,
       content,
-      message_type: "text",
+      message_type: msgType,
+      attachment_url: attachmentUrl || undefined,
       is_read: true,
       created_at: new Date().toISOString(),
     };
 
     if (isAuthenticated) {
-      const remote = await sendConversationMessageApi(activeConv.id, content);
+      const remote = await sendConversationMessageApi(activeConv.id, content, {
+        message_type: msgType,
+        attachment_url: attachmentUrl,
+      });
       if (remote) createdMsg = remote;
     }
 
@@ -179,7 +209,14 @@ export default function MessagesPage() {
     setConversations((prev) =>
       prev.map((c) =>
         c.id === activeConv.id
-          ? { ...c, last_message: createdMsg, updated_at: createdMsg.created_at }
+          ? {
+              ...c,
+              last_message: {
+                ...createdMsg,
+                content: createdMsg.content || `[${msgType} attachment]`,
+              },
+              updated_at: createdMsg.created_at,
+            }
           : c
       )
     );
@@ -368,19 +405,33 @@ export default function MessagesPage() {
                           />
                         )}
                         <div
-                          className={`max-w-xs md:max-w-md p-3 rounded-2xl text-xs leading-relaxed ${
+                          className={`max-w-xs md:max-w-md p-3 rounded-2xl text-xs leading-relaxed space-y-2 ${
                             isMine
                               ? "bg-sphere-600 text-white rounded-br-sm shadow-md shadow-sphere-600/20"
                               : "bg-slate-200 dark:bg-dark-850 text-slate-900 dark:text-slate-100 rounded-bl-sm"
                           }`}
                         >
                           {!isMine && (
-                            <p className="text-[10px] font-bold text-sphere-400 mb-1">
+                            <p className="text-[10px] font-bold text-sphere-400">
                               {m.sender.first_name}
                             </p>
                           )}
-                          <p>{m.content}</p>
-                          <div className="flex items-center justify-end gap-1 mt-1 text-[9px] opacity-75">
+                          {m.attachment_url &&
+                            (m.message_type === "video" || m.attachment_url.endsWith(".mp4") ? (
+                              <video
+                                src={m.attachment_url}
+                                controls
+                                className="rounded-xl max-h-56 w-full object-cover"
+                              />
+                            ) : (
+                              <img
+                                src={m.attachment_url}
+                                alt="Chat attachment"
+                                className="rounded-xl max-h-56 w-full object-cover"
+                              />
+                            ))}
+                          {m.content && <p>{m.content}</p>}
+                          <div className="flex items-center justify-end gap-1 text-[9px] opacity-75">
                             <span>{formatRelativeTime(m.created_at)}</span>
                             {isMine && <CheckCheck className="w-3 h-3 text-emerald-300" />}
                           </div>
@@ -392,11 +443,54 @@ export default function MessagesPage() {
                 <div ref={endRef} />
               </div>
 
+              {/* Pending Attachment Preview */}
+              {pendingAttachment && (
+                <div className="px-3 pt-2 bg-white/70 dark:bg-dark-900/60 border-t border-slate-200 dark:border-white/5 flex items-center gap-3">
+                  <div className="relative w-14 h-14 rounded-xl overflow-hidden border border-white/10">
+                    {pendingAttachment.type === "video" ? (
+                      <video src={pendingAttachment.url} className="w-full h-full object-cover" />
+                    ) : (
+                      <img src={pendingAttachment.url} alt="Pending attachment" className="w-full h-full object-cover" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPendingAttachment(null)}
+                      className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/75 text-white hover:bg-rose-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <span className="text-[11px] font-semibold text-emerald-400">
+                    Media attached — press Send
+                  </span>
+                </div>
+              )}
+
               {/* Chat Input Bar */}
               <form
                 onSubmit={handleSendMessage}
                 className="p-3 border-t border-slate-200 dark:border-white/5 flex items-center gap-2 bg-white/70 dark:bg-dark-900/60"
               >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,video/mp4,video/webm"
+                  className="hidden"
+                  onChange={handleAttachFile}
+                />
+                <button
+                  type="button"
+                  disabled={isUploadingMedia}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="p-2 rounded-xl text-slate-400 hover:text-sphere-400 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+                  title="Attach photo or video"
+                >
+                  {isUploadingMedia ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Paperclip className="w-4 h-4" />
+                  )}
+                </button>
                 <input
                   type="text"
                   placeholder={`Message ${activeConv.title}...`}
@@ -406,7 +500,7 @@ export default function MessagesPage() {
                 />
                 <button
                   type="submit"
-                  disabled={!inputText.trim()}
+                  disabled={!inputText.trim() && !pendingAttachment}
                   className="p-2.5 rounded-xl bg-sphere-600 text-white hover:bg-sphere-500 shadow-lg shadow-sphere-500/25 transition-colors disabled:opacity-40"
                 >
                   <Send className="w-3.5 h-3.5" />

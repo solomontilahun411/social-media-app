@@ -13,19 +13,29 @@ import {
   ChevronDown,
   Volume2,
   VolumeX,
+  Plus,
+  X,
+  Loader2,
 } from "lucide-react";
 import { mockReels } from "@/lib/mockData";
 import { Reel } from "@/types";
-import { fetchReelsApi, toggleLikeReelApi } from "@/lib/api";
+import { createReelApi, fetchReelsApi, toggleLikeReelApi } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
+import { MediaUploadField } from "@/components/common/MediaUploadField";
 
 export default function ReelsPage() {
-  const { isAuthenticated } = useAuth();
+  const { currentUser, isAuthenticated } = useAuth();
   const { showToast } = useToast();
   const [reels, setReels] = useState<Reel[]>(mockReels);
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(true);
+
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [caption, setCaption] = useState("");
+  const [audioTitle, setAudioTitle] = useState("Original Audio");
+  const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -51,12 +61,13 @@ export default function ReelsPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isCreateOpen) return;
       if (e.key === "ArrowDown") handleNext();
       if (e.key === "ArrowUp") handlePrev();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleNext, handlePrev]);
+  }, [handleNext, handlePrev, isCreateOpen]);
 
   const toggleLike = async (id: number) => {
     setReels((prev) =>
@@ -91,6 +102,45 @@ export default function ReelsPage() {
     }
   };
 
+  const handleCreateReel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!videoUrl.trim()) {
+      showToast("Please upload a short video or paste an MP4 URL.", "error");
+      return;
+    }
+    setIsCreating(true);
+    try {
+      let created: Reel | null = null;
+      if (isAuthenticated) {
+        created = await createReelApi({
+          video_url: videoUrl.trim(),
+          caption: caption.trim(),
+          audio_title: audioTitle.trim() || "Original Audio",
+        });
+      }
+      const nextReel: Reel = created || {
+        id: Date.now(),
+        author: currentUser,
+        video_url: videoUrl.trim(),
+        caption: caption.trim(),
+        audio_title: audioTitle.trim() || "Original Audio",
+        views_count: 1,
+        likes_count: 0,
+        has_liked: false,
+        created_at: new Date().toISOString(),
+      };
+      setReels((prev) => [nextReel, ...prev]);
+      setActiveIndex(0);
+      setVideoUrl("");
+      setCaption("");
+      setAudioTitle("Original Audio");
+      setIsCreateOpen(false);
+      showToast("Reel published!", "success");
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   return (
     <AppLayout showRightSidebar={false}>
       <div className="h-[calc(100vh-4rem)] md:h-screen flex items-center justify-center p-2 relative">
@@ -107,15 +157,25 @@ export default function ReelsPage() {
 
           <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/80 pointer-events-none" />
 
-          {/* Top Audio Mute/Unmute Toggle */}
-          <button
-            type="button"
-            onClick={() => setMuted((m) => !m)}
-            className="absolute top-4 right-4 p-2.5 rounded-full bg-black/45 backdrop-blur-md text-white hover:bg-black/70 z-20"
-            aria-label={muted ? "Unmute" : "Mute"}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+          {/* Top Bar: Upload Reel + Mute */}
+          <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20">
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sphere-600/90 hover:bg-sphere-500 text-white text-xs font-bold backdrop-blur-md shadow-lg"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Upload Reel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMuted((m) => !m)}
+              className="p-2.5 rounded-full bg-black/45 backdrop-blur-md text-white hover:bg-black/70"
+              aria-label={muted ? "Unmute" : "Mute"}
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          </div>
 
           {/* Right Floating Actions */}
           <div className="absolute right-4 bottom-20 flex flex-col items-center gap-5 z-20">
@@ -134,7 +194,7 @@ export default function ReelsPage() {
             </button>
 
             <button
-              onClick={() => showToast("Reel comments coming soon!", "info")}
+              onClick={() => showToast("Use the Feed or Messages to discuss this Reel!", "info")}
               className="flex flex-col items-center gap-1 text-white hover:scale-110 transition-transform"
             >
               <div className="p-3 rounded-full bg-black/40 backdrop-blur-md">
@@ -202,6 +262,61 @@ export default function ReelsPage() {
           </div>
         </div>
       </div>
+
+      {/* Create Reel Modal */}
+      {isCreateOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-dark-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-white/10">
+              <h3 className="text-sm font-extrabold">Publish Short Reel</h3>
+              <button
+                onClick={() => setIsCreateOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateReel} className="p-5 space-y-4">
+              <MediaUploadField
+                label="Short Video (MP4 / WEBM)"
+                value={videoUrl}
+                onChange={(url) => setVideoUrl(url)}
+                accept="video/mp4,video/webm,video/quicktime"
+                previewHeightClass="max-h-44"
+                placeholder="https://commondatastorage.googleapis.com/...mp4"
+              />
+              <div>
+                <label className="text-xs font-bold block mb-1">Caption</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={caption}
+                  onChange={(e) => setCaption(e.target.value)}
+                  placeholder="Describe your Reel..."
+                  className="w-full text-xs p-3 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500 resize-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">Audio Track</label>
+                <input
+                  type="text"
+                  value={audioTitle}
+                  onChange={(e) => setAudioTitle(e.target.value)}
+                  className="w-full text-xs px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sphere-500"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isCreating}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sphere-600 to-emerald-500 text-white font-bold text-xs shadow-lg shadow-sphere-500/25 flex items-center justify-center gap-2"
+              >
+                {isCreating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Publish Reel</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </AppLayout>
   );
 }

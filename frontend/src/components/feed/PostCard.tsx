@@ -16,6 +16,9 @@ import {
   Trash2,
   Copy,
   Loader2,
+  Pencil,
+  Check,
+  X,
 } from "lucide-react";
 import { Comment, Post } from "@/types";
 import { useAuth } from "@/context/AuthContext";
@@ -68,7 +71,7 @@ function renderRichContent(text: string) {
 export const PostCard: React.FC<PostCardProps> = ({ post }) => {
   const router = useRouter();
   const { currentUser, isAuthenticated } = useAuth();
-  const { togglePostLike, togglePostBookmark, deletePost, incrementPostCommentsCount } = useAppData();
+  const { togglePostLike, togglePostBookmark, deletePost, updatePost, incrementPostCommentsCount } = useAppData();
   const { showToast } = useToast();
 
   const [showComments, setShowComments] = useState(false);
@@ -78,6 +81,9 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
   const [loadingComments, setLoadingComments] = useState(false);
 
   const [showMenu, setShowMenu] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(post.content);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [reposted, setReposted] = useState(false);
@@ -226,29 +232,84 @@ export const PostCard: React.FC<PostCardProps> = ({ post }) => {
                 <span>Copy Post Link</span>
               </button>
               {isOwner && (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete Post</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditText(post.content);
+                      setIsEditing(true);
+                      setShowMenu(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit Post</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Post</span>
+                  </button>
+                </>
               )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Post Text Content (avoid nested <a> inside <Link> for rich hashtags/mentions) */}
-      <div
-        onClick={() => router.push(`/post/${post.id}`)}
-        className="block group cursor-pointer"
-      >
-        <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-wrap group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
-          {renderRichContent(post.content)}
-        </p>
-      </div>
+      {/* Post Text Content or Inline Editor */}
+      {isEditing ? (
+        <div className="mb-3 space-y-2">
+          <textarea
+            rows={3}
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+            className="w-full text-sm p-3 rounded-xl bg-slate-100 dark:bg-white/5 border border-sphere-500/50 focus:outline-none text-slate-900 dark:text-white resize-none"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-200"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Cancel</span>
+            </button>
+            <button
+              type="button"
+              disabled={!editText.trim() || isSavingEdit}
+              onClick={async () => {
+                setIsSavingEdit(true);
+                try {
+                  const ok = await updatePost(post.id, { content: editText.trim() });
+                  if (ok) {
+                    setIsEditing(false);
+                    showToast("Post updated!", "success");
+                  }
+                } finally {
+                  setIsSavingEdit(false);
+                }
+              }}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-sphere-600 text-white hover:bg-sphere-500 disabled:opacity-50"
+            >
+              {isSavingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>Save</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div
+          onClick={() => router.push(`/post/${post.id}`)}
+          className="block group cursor-pointer"
+        >
+          <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-3 whitespace-pre-wrap group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+            {renderRichContent(post.content)}
+          </p>
+        </div>
+      )}
 
       {/* AI Summary Callout */}
       {(isSummarizing || aiSummary) && (
